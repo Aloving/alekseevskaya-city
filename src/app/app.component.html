@@ -1,0 +1,99 @@
+<div class="globe-stage h-screen w-screen overflow-hidden" [class.globe-stage--dark]="activeTheme().isDark">
+  <!-- Locked-region 3D Globe backdrop (always anchored to Stanitsa Alexeyevskaya) -->
+  <lemon-globus-view
+    [pins]="globeContextPins"
+    badgeText="🏡 Ст. Алексеевская · Глобус"
+    sidebarTitle="Местность"
+    [showToolbar]="false"
+    [showUnplacedTab]="false"
+    [showInspectAction]="false"
+    [initialSidebarOpen]="false"
+    [initialTheme]="themeId()"
+    [cameraConstraints]="lockedGlobeConstraints"
+    [paused]="scale() === 'village'"
+    (zoomChange)="onGlobeZoomChange($event)"
+    (selectPinChange)="onSelectGlobePin()"
+  />
+
+  <!-- Detailed 2.5D Snap Map x Watercolor Village Map -->
+  @if (scale() === 'village') {
+    <app-globe-village-view
+      [district]="district"
+      [theme]="activeTheme()"
+      [engine]="engine()"
+      [pins]="pins"
+      [arcs]="[]"
+      [activePinId]="activePinId()"
+      [sidebarOpen]="false"
+      [isPickMode]="false"
+      [canPost]="false"
+      [showZones]="showZones()"
+      [showArchetypes]="showArchetypes()"
+      [showLandmarkLabels]="showLandmarkLabels()"
+      (selectPin)="activePinId.set($event.id)"
+      (switchEngine)="engine.set($event)"
+    />
+  }
+
+  <!-- Top Controls Bar -->
+  <div class="globe-lab-bar" [class.globe-panel--dark]="activeTheme().isDark">
+    <span class="globe-badge">🏡 Ст. Алексеевская</span>
+
+    <div class="globe-seg" role="group" aria-label="Масштаб вида">
+      <button
+        type="button"
+        class="globe-pill"
+        [class.is-active]="scale() === 'globe-context'"
+        (click)="enterGlobeContext()"
+        title="Отдалить до закреплённой области на глобусе"
+      >
+        🌍 <span class="hidden sm:inline">На глобусе</span>
+      </button>
+      <button
+        type="button"
+        class="globe-pill"
+        [class.is-active]="scale() === 'village'"
+        (click)="enterVillage()"
+        title="Детализированная 2.5D-карта станицы"
+      >
+        🏡 <span class="hidden sm:inline">Станица 2.5D</span>
+      </button>
+    </div>
+
+    @if (scale() === 'village') {
+      <div class="globe-seg" role="group" aria-label="Движок карты">
+        <button type="button" class="globe-pill" [class.is-active]="engine() === 'canvas'" (click)="engine.set('canvas')">
+          🎨 <span class="hidden md:inline">Canvas 2D</span>
+        </button>
+        <button type="button" class="globe-pill" [class.is-active]="engine() === 'maplibre'" (click)="engine.set('maplibre')">
+          🗺️ <span class="hidden md:inline">MapLibre OSM</span>
+        </button>
+      </div>
+
+      <button type="button" class="globe-pill" [class.is-active]="showZones()" (click)="showZones.set(!showZones())">
+        🗺️ <span class="hidden xl:inline">Зоны</span>
+      </button>
+      <button type="button" class="globe-pill" [class.is-active]="showArchetypes()" (click)="showArchetypes.set(!showArchetypes())">
+        🧭 <span class="hidden xl:inline">Архетипы</span>
+      </button>
+      <button type="button" class="globe-pill" [class.is-active]="showLandmarkLabels()" (click)="showLandmarkLabels.set(!showLandmarkLabels())">
+        🏷️ <span class="hidden xl:inline">Места</span>
+      </button>
+    }
+
+    <div class="globe-seg" role="group" aria-label="Стиль карты">
+      @for (t of themes; track t.id) {
+        <button
+          type="button"
+          class="globe-pill"
+          [class.is-active]="themeId() === t.id"
+          [title]="t.label"
+          (click)="themeId.set(t.id)"
+        >
+          <span aria-hidden="true">{{ t.icon }}</span>
+          <span class="hidden lg:inline">{{ t.label }}</span>
+        </button>
+      }
+    </div>
+  </div>
+</div>
