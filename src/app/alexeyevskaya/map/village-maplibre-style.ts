@@ -5,18 +5,24 @@ import {
   ALEX_TSAPLINO_POLY,
   ALEX_VILLAGE_OUTLINE,
   BuildingRole,
+  VillageRealBuilding,
 } from '../data/alexeyevskaya-geometry';
 import {
   ALEX_ZONES,
 } from '../data/alexeyevskaya-data';
 import {
-  ELECTRICIAN_POWER_LINES,
+  FRIDAY_BAZAAR_ZONE,
   InfluenceLayerId,
   getInfluenceAreasForSeason,
   getRoutesForActiveLayers,
 } from '../data/archetypes-layers';
 import { MINIBUS_EXIT_ROUTE } from '../data/minibus-schedule';
 import { SeasonId } from '../data/village-seasons';
+import {
+  SCHOOL_BUILDING_ID,
+  buildArchitecturalLandmarksGeoJson,
+  buildSchoolCourtyardGeoJson,
+} from './architectural-landmarks';
 
 const STYLE_URLS: Record<'liberty' | 'positron', string> = {
   liberty: 'https://tiles.openfreemap.org/styles/liberty',
@@ -148,43 +154,78 @@ const ROLE_COLORS_DARK: Record<BuildingRole, string> = {
   industrial: '#556677',
 };
 
-const COTTAGE_VARIATIONS_DAY = ['#eba286', '#ecc07d', '#8cc49e', '#8cbce0'] as const;
-const COTTAGE_VARIATIONS_DARK = ['#8f5c4a', '#8f7245', '#4a7359', '#4c6d8a'] as const;
+export type BuildingDisplayMode = 'auto-lod' | 'hero-only' | 'all-3d';
 
-export function buildBuildings3dGeoJson(season: SeasonId, isDark: boolean): GeoJSONSourceSpecification['data'] {
+export function isHeroBuilding(b: VillageRealBuilding): boolean {
+  return Boolean(b.name?.trim()) || b.role !== 'residential';
+}
+
+const HERO_BUILDINGS: readonly VillageRealBuilding[] = ALEX_REAL_BUILDINGS.filter(
+  (b) => b.id !== SCHOOL_BUILDING_ID && isHeroBuilding(b),
+);
+
+const RESIDENTIAL_BUILDINGS: readonly VillageRealBuilding[] = ALEX_REAL_BUILDINGS.filter(
+  (b) => b.id !== SCHOOL_BUILDING_ID && !isHeroBuilding(b),
+);
+
+const COTTAGE_CALM_DAY = ['#dfd1be', '#d8c7b2', '#e3d6c4', '#d3c1aa'] as const;
+const COTTAGE_CALM_WINTER_DAY = ['#d5e4f2', '#ccdded', '#dde8f5', '#c6d8ea'] as const;
+const COTTAGE_CALM_DARK = ['#4b5c70', '#536478', '#445366', '#596a7e'] as const;
+
+function closeRing(ring: readonly (readonly [number, number])[]): number[][] {
+  const pts = ring.map(([lon, lat]) => [lon, lat]);
+  if (pts.length > 0 && (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1])) {
+    pts.push(pts[0]);
+  }
+  return pts;
+}
+
+export function buildHeroBuildings3dGeoJson(season: SeasonId, isDark: boolean): GeoJSONSourceSpecification['data'] {
   return {
     type: 'FeatureCollection',
-    features: ALEX_REAL_BUILDINGS.map((b, idx) => {
-      let color: string;
-      if (season === 'winter') {
-        color = isDark
-          ? (b.role === 'residential' ? '#7b93ab' : ROLE_COLORS_DARK[b.role])
-          : (b.role === 'residential' ? '#dce8f5' : '#cddff0');
-      } else if (b.role === 'residential') {
-        const set = isDark ? COTTAGE_VARIATIONS_DARK : COTTAGE_VARIATIONS_DAY;
-        color = set[idx & 3];
-      } else {
-        color = isDark ? ROLE_COLORS_DARK[b.role] : ROLE_COLORS_DAY[b.role];
-      }
-      const ring = b.ring.map(([lon, lat]) => [lon, lat]);
-      if (ring.length > 0 && (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])) {
-        ring.push(ring[0]);
-      }
+    features: HERO_BUILDINGS.map((b) => {
+      const color =
+        season === 'winter'
+          ? (isDark ? ROLE_COLORS_DARK[b.role] : '#c9ddf0')
+          : (isDark ? ROLE_COLORS_DARK[b.role] : ROLE_COLORS_DAY[b.role]);
       return {
         type: 'Feature',
         properties: {
           id: b.id,
           name: b.name ?? '',
           role: b.role,
-          height: Math.max(4.5, Math.round(b.levels * 4.8)),
+          height: Math.max(5.5, Math.round(b.levels * 4.8)),
           color,
         },
         geometry: {
           type: 'Polygon',
-          coordinates: [ring],
+          coordinates: [closeRing(b.ring)],
         },
       };
     }),
+  };
+}
+
+export function buildResidentialBuildingsGeoJson(season: SeasonId, isDark: boolean): GeoJSONSourceSpecification['data'] {
+  const palette = isDark
+    ? COTTAGE_CALM_DARK
+    : season === 'winter'
+      ? COTTAGE_CALM_WINTER_DAY
+      : COTTAGE_CALM_DAY;
+  return {
+    type: 'FeatureCollection',
+    features: RESIDENTIAL_BUILDINGS.map((b, idx) => ({
+      type: 'Feature',
+      properties: {
+        id: b.id,
+        height: Math.max(3.2, Math.min(5.4, Math.round(b.levels * 3.4 * 10) / 10)),
+        color: palette[idx & 3],
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [closeRing(b.ring)],
+      },
+    })),
   };
 }
 
@@ -239,32 +280,41 @@ export function buildInfluenceAreasGeoJson(
   activeLayers: ReadonlySet<InfluenceLayerId>,
 ): GeoJSONSourceSpecification['data'] {
   const areas = getInfluenceAreasForSeason(season).filter((a) => activeLayers.has(a.layer));
+  const features = areas.map((a) => ({
+    type: 'Feature' as const,
+    properties: { id: a.id, name: `${a.emoji} ${a.name}`, color: a.accentColor },
+    geometry: {
+      type: 'Polygon' as const,
+      coordinates: [a.ring.map(([lon, lat]) => [lon, lat])],
+    },
+  }));
+
+  if (activeLayers.has('events') || activeLayers.has('shops')) {
+    features.push({
+      type: 'Feature' as const,
+      properties: {
+        id: FRIDAY_BAZAAR_ZONE.id,
+        name: `🧺 ${FRIDAY_BAZAAR_ZONE.name}`,
+        color: FRIDAY_BAZAAR_ZONE.accentColor,
+      },
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [FRIDAY_BAZAAR_ZONE.ring.map(([lon, lat]) => [lon, lat])],
+      },
+    });
+  }
+
   return {
     type: 'FeatureCollection',
-    features: areas.map((a) => ({
-      type: 'Feature',
-      properties: { id: a.id, name: `${a.emoji} ${a.name}`, color: a.accentColor },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [a.ring.map(([lon, lat]) => [lon, lat])],
-      },
-    })),
+    features,
   };
 }
 
-export function buildPowerLinesGeoJson(show: boolean): GeoJSONSourceSpecification['data'] {
+export function buildPowerLinesGeoJson(_show: boolean): GeoJSONSourceSpecification['data'] {
+  // Power lines intentionally disabled: replaced by practical RES office & local electricians directory
   return {
     type: 'FeatureCollection',
-    features: show
-      ? ELECTRICIAN_POWER_LINES.map((l) => ({
-          type: 'Feature',
-          properties: { id: l.id, name: l.name, voltage: l.voltageKv },
-          geometry: {
-            type: 'LineString',
-            coordinates: l.pts.map(([lon, lat]) => [lon, lat]),
-          },
-        }))
-      : [],
+    features: [],
   };
 }
 
@@ -329,11 +379,13 @@ export interface HybridStyleOverlayOpts {
   readonly showZones: boolean;
   readonly activeLayers: ReadonlySet<InfluenceLayerId>;
   readonly activeBuildingId: string | null;
+  readonly buildingMode: BuildingDisplayMode;
   readonly arcsGeoJson: GeoJSONSourceSpecification['data'];
 }
 
-/** Appends 2.5D GPU-extruded OSM buildings + seasonal influence GeoJSON layers to MapLibre style. */
+/** Appends 2.5D GPU-extruded hero buildings + zoom-adaptive 2D->3D residential buildings to MapLibre style. */
 export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: HybridStyleOverlayOpts): void {
+  const mode = opts.buildingMode;
   style.sources = {
     ...style.sources,
     'alex-outline-src': { type: 'geojson', data: buildOutlineGeoJson() },
@@ -343,7 +395,18 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
     'alex-power-src': { type: 'geojson', data: buildPowerLinesGeoJson(opts.activeLayers.has('power-grid')) },
     'alex-running-src': { type: 'geojson', data: buildRunningRoutesGeoJson(opts.season, opts.activeLayers) },
     'alex-minibus-src': { type: 'geojson', data: buildMinibusRouteGeoJson(opts.activeLayers.has('minibus')) },
-    'alex-buildings-src': { type: 'geojson', data: buildBuildings3dGeoJson(opts.season, opts.isDark) },
+    'alex-hero-buildings-src': { type: 'geojson', data: buildHeroBuildings3dGeoJson(opts.season, opts.isDark) },
+    'alex-residential-src': {
+      type: 'geojson',
+      data: buildResidentialBuildingsGeoJson(opts.season, opts.isDark),
+      tolerance: 0.55,
+      buffer: 64,
+    },
+    'alex-school-courtyard-src': { type: 'geojson', data: buildSchoolCourtyardGeoJson() },
+    'alex-arch-landmarks-src': {
+      type: 'geojson',
+      data: buildArchitecturalLandmarksGeoJson(opts.season, opts.isDark, opts.activeBuildingId),
+    },
     'alex-arcs-src': { type: 'geojson', data: opts.arcsGeoJson },
   };
 
@@ -430,9 +493,73 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
       paint: { 'line-color': '#0284c7', 'line-width': 3, 'line-dasharray': [3, 2] },
     },
     {
-      id: 'alex-buildings-3d',
+      id: 'alex-school-courtyard-fill',
+      type: 'fill',
+      source: 'alex-school-courtyard-src',
+      paint: {
+        'fill-color': opts.isDark ? '#4b5563' : opts.season === 'winter' ? '#dbeafe' : '#efe3c6',
+        'fill-opacity': 0.85,
+      },
+    },
+    {
+      id: 'alex-school-courtyard-line',
+      type: 'line',
+      source: 'alex-school-courtyard-src',
+      paint: {
+        'line-color': opts.isDark ? '#94a3b8' : '#b4533c',
+        'line-width': 1.2,
+        'line-opacity': 0.65,
+      },
+    },
+    {
+      id: 'alex-residential-2d',
+      type: 'fill',
+      source: 'alex-residential-src',
+      minzoom: 13.0,
+      layout: {
+        visibility: mode === 'all-3d' ? 'none' : 'visible',
+      },
+      paint: {
+        'fill-color': [
+          'case',
+          ['==', ['get', 'id'], opts.activeBuildingId ?? ''],
+          '#f59e0b',
+          ['get', 'color'],
+        ],
+        'fill-opacity':
+          mode === 'hero-only'
+            ? ['interpolate', ['linear'], ['zoom'], 13.8, 0, 14.8, opts.isDark ? 0.24 : 0.2]
+            : ['interpolate', ['linear'], ['zoom'], 13.0, 0.16, 14.2, opts.isDark ? 0.42 : 0.36, 15.1, 0.24, 15.5, 0],
+      },
+    },
+    {
+      id: 'alex-residential-3d',
       type: 'fill-extrusion',
-      source: 'alex-buildings-src',
+      source: 'alex-residential-src',
+      minzoom: mode === 'all-3d' ? 12.2 : 14.9,
+      layout: {
+        visibility: mode === 'hero-only' ? 'none' : 'visible',
+      },
+      paint: {
+        'fill-extrusion-color': [
+          'case',
+          ['==', ['get', 'id'], opts.activeBuildingId ?? ''],
+          '#f59e0b',
+          ['get', 'color'],
+        ],
+        'fill-extrusion-height':
+          mode === 'all-3d'
+            ? ['get', 'height']
+            : ['interpolate', ['linear'], ['zoom'], 14.9, 0, 15.75, ['get', 'height']],
+        'fill-extrusion-base': 0,
+        'fill-extrusion-opacity': opts.isDark ? 0.78 : 0.84,
+      },
+    },
+    {
+      id: 'alex-hero-buildings-3d',
+      type: 'fill-extrusion',
+      source: 'alex-hero-buildings-src',
+      minzoom: 12.2,
       paint: {
         'fill-extrusion-color': [
           'case',
@@ -442,7 +569,18 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
         ],
         'fill-extrusion-height': ['get', 'height'],
         'fill-extrusion-base': 0,
-        'fill-extrusion-opacity': opts.isDark ? 0.88 : 0.92,
+        'fill-extrusion-opacity': opts.isDark ? 0.9 : 0.94,
+      },
+    },
+    {
+      id: 'alex-arch-landmarks-3d',
+      type: 'fill-extrusion',
+      source: 'alex-arch-landmarks-src',
+      paint: {
+        'fill-extrusion-color': ['get', 'color'],
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': ['get', 'base'],
+        'fill-extrusion-opacity': 0.97,
       },
     },
     {

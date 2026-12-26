@@ -44,10 +44,36 @@
           <p class="city-curator-quote__who">{{ curator }} · {{ e.state.archetype.role }}</p>
           <p class="text-[11px] leading-snug">«{{ e.state.speech }}»</p>
         } @else {
-          <p class="city-curator-quote__who">От жителей и мастеров станицы</p>
+          <p class="city-curator-quote__who">Справка и контакты станицы</p>
           <p class="text-[11px] leading-snug">{{ e.state.speech }}</p>
         }
       </div>
+
+      @if (e.state.archetype.id === 'electrician') {
+        <div class="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2 text-[10.5px]">
+          <p class="font-extrabold">🏢 {{ electricityService.officeName }}</p>
+          <p class="mt-0.5 opacity-80">📍 {{ electricityService.officeAddress }}</p>
+          <p class="mt-0.5 font-semibold opacity-90">🕒 {{ electricityService.officeHours }}</p>
+          <p class="mt-0.5 opacity-90">📞 {{ electricityService.officePhone }}</p>
+          <p class="mt-0.5 font-bold text-amber-700 dark:text-amber-300">🚨 {{ electricityService.emergencyPhone }}</p>
+        </div>
+
+        <div class="mt-2">
+          <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Местные электрики и службы</p>
+          <div class="mt-1 flex flex-col gap-1">
+            @for (el of electricityService.localElectricians; track el.id) {
+              <div class="rounded-lg bg-black/5 px-2 py-1.5 text-[10px] dark:bg-white/10">
+                <div class="flex items-center justify-between gap-1 font-extrabold">
+                  <span class="truncate">⚡ {{ el.name }}</span>
+                  <span class="shrink-0 text-[9px] opacity-70">{{ el.hours }}</span>
+                </div>
+                <p class="mt-0.5 opacity-80">{{ el.specialty }}</p>
+                <p class="mt-0.5 font-mono text-[10px] font-bold">{{ el.phone }}</p>
+              </div>
+            }
+          </div>
+        </div>
+      }
 
       @if (archetypeThread(); as thread) {
         <app-village-thread-panel
@@ -301,24 +327,46 @@
           <p class="truncate text-[10px] opacity-70">📍 {{ e.stop.addr }}</p>
         </div>
       </div>
-      <div class="mt-1.5 flex flex-wrap gap-1">
-        <span class="globe-tag font-bold">🕒 Посадка: {{ e.stop.boardingTime }}</span>
-        <span class="globe-tag font-bold">🚦 Выезд: {{ e.stop.departureTime }}</span>
-      </div>
       <p class="mt-1.5 text-[10.5px] font-semibold opacity-85">📞 {{ e.stop.phonePlaceholder }}</p>
       <p class="mt-1 text-[10.5px] leading-snug opacity-90">🛣️ {{ e.stop.destination }}</p>
-      <div class="mt-2 flex flex-col gap-1">
-        @for (cp of e.stop.checkpoints; track cp.time) {
-          <div class="flex items-start gap-2 rounded-lg bg-black/5 px-2 py-1 text-[10px] dark:bg-white/10">
-            <span class="font-mono font-extrabold text-sky-600 dark:text-sky-300">{{ cp.time }}</span>
-            <span class="leading-snug">{{ cp.label }}</span>
-          </div>
-        }
+
+      <div class="mt-2">
+        <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Расписание рейсов</p>
+        <div class="mt-1 flex flex-col gap-1">
+          @for (slot of e.stop.departures; track slot.id) {
+            <div class="rounded-lg bg-black/5 px-2 py-1.5 text-[10px] dark:bg-white/10">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="flex items-center gap-1.5 font-extrabold">
+                  <span class="font-mono text-[11px] text-sky-600 dark:text-sky-300">{{ slot.departureTime }}</span>
+                  <span>{{ slot.title }}</span>
+                </span>
+                @if (slot.isApproximate) {
+                  <span class="city-role-badge shrink-0">~ориент.</span>
+                } @else {
+                  <span class="city-role-badge shrink-0">посадка {{ slot.boardingTime }}</span>
+                }
+              </div>
+              <p class="mt-0.5 leading-snug opacity-80">{{ slot.note }}</p>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="mt-2">
+        <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Выезд первого рейса (06:00)</p>
+        <div class="mt-1 flex flex-col gap-1">
+          @for (cp of e.stop.checkpoints; track cp.time) {
+            <div class="flex items-start gap-2 rounded-lg bg-black/5 px-2 py-1 text-[10px] dark:bg-white/10">
+              <span class="font-mono font-extrabold text-sky-600 dark:text-sky-300">{{ cp.time }}</span>
+              <span class="leading-snug">{{ cp.label }}</span>
+            </div>
+          }
+        </div>
       </div>
       <p class="mt-1.5 text-[10px] leading-snug opacity-75">💡 {{ e.stop.tips }}</p>
       <div class="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-black/10 pt-2 dark:border-white/10">
         <button type="button" class="globe-pill is-accent" (click)="replayMinibus.emit()">
-          ▶ Показать выезд в 06:00
+          ▶ Показать выезд маршрутки
         </button>
       </div>
     }
@@ -397,7 +445,7 @@
         </div>
         <div class="mt-1.5 flex flex-wrap gap-1 text-[10px] font-semibold">
           <span class="globe-tag">📐 ~{{ e.building.area }} м²</span>
-          <span class="globe-tag">🗺️ Реальный контур OSM</span>
+          <span class="globe-tag">{{ e.building.source === 'ms-ml' ? '🛰️ Спутник ML · 2026' : '🗺️ Реальный контур OSM' }}</span>
         </div>
         <p class="mt-1.5 font-mono text-[10px] opacity-65">{{ coords(e.building.cy, e.building.cx) }}</p>
       }

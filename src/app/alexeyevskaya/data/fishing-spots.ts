@@ -5,6 +5,8 @@ export type FishingSpotMode = 'open-water' | 'winter-ice';
 export interface VillageFishingSpot {
   readonly id: string;
   readonly name: string;
+  /** Compact map label so pins never stretch into wide banners on the map. */
+  readonly shortLabel: string;
   readonly subtitle: string;
   readonly lat: number;
   readonly lon: number;
@@ -27,6 +29,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-chiganak',
     name: 'Чиганак',
+    shortLabel: 'Чиганак',
     subtitle: 'Открытая вода · рядом с жилой застройкой',
     lat: 50.29778,
     lon: 42.172657,
@@ -42,6 +45,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-chiganak-oxbow',
     name: 'Старица Чиганак (Затон)',
+    shortLabel: 'Затон Чиганак',
     subtitle: 'Открытая вода · глубокий затон 3–4 м',
     lat: 50.297856,
     lon: 42.169352,
@@ -57,6 +61,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-ostroluchka-1',
     name: 'Остролучка 1 (Мелководье)',
+    shortLabel: 'Остролучка 1',
     subtitle: 'Река Бузулук · песчаная отмель и камыш',
     lat: 50.296086,
     lon: 42.169878,
@@ -72,6 +77,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-ostroluchka-2',
     name: 'Остролучка 2 (Пристань)',
+    shortLabel: 'Остролучка 2',
     subtitle: 'Река Бузулук · ямы до 3 м под обрывом',
     lat: 50.295794,
     lon: 42.165458,
@@ -87,6 +93,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-tsaplino',
     name: 'Озеро Цаплино (Камыши)',
+    shortLabel: 'Цаплино',
     subtitle: 'Восток станицы · тихие утренние выходы',
     lat: 50.2876,
     lon: 42.1948,
@@ -102,6 +109,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-buzuluk-bridge',
     name: 'Река Бузулук у моста',
+    shortLabel: 'Бузулук · Мост',
     subtitle: 'Мост на Поклоновский · перекат и яма',
     lat: 50.2896,
     lon: 42.1759,
@@ -117,6 +125,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-mokhovets',
     name: 'Озеро Моховец (Яма)',
+    shortLabel: 'Моховец',
     subtitle: 'Юго-восток · глубокая пойменная старица',
     lat: 50.274,
     lon: 42.221,
@@ -134,6 +143,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-winter-tsaplino',
     name: 'Цаплино · Зимние лунки',
+    shortLabel: 'Цаплино · Лунки',
     subtitle: 'Подлёдный лов · восточная чаша озера',
     lat: 50.2892,
     lon: 42.1965,
@@ -150,6 +160,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-winter-chiganak-zaton',
     name: 'Затон Чиганак · Зимняя яма',
+    shortLabel: 'Затон Чиганак',
     subtitle: 'Подлёдный лов · без течения',
     lat: 50.2981,
     lon: 42.1704,
@@ -166,6 +177,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-winter-mokhovets',
     name: 'Моховец · Глубокий лёд',
+    shortLabel: 'Моховец · Лёд',
     subtitle: 'Подлёдный лов · зимовальная бровка',
     lat: 50.2756,
     lon: 42.2194,
@@ -182,6 +194,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
   {
     id: 'fish-winter-ostroluchka-bay',
     name: 'Заводь у Остролучки · Заберег',
+    shortLabel: 'Остролучка · Заводь',
     subtitle: 'Зимняя рыбалка · осторожно: рядом струя!',
     lat: 50.2954,
     lon: 42.1672,

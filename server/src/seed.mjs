@@ -172,13 +172,14 @@ export async function runSeed() {
       [jobId],
     );
 
-    // 1. All 393 OSM Buildings
+    // 1. All OSM Buildings + all named Microsoft 2026 ML buildings (keeps /api/bootstrap lean while storing every named & OSM structure)
     for (const b of data.ALEX_REAL_BUILDINGS) {
       const hasName = Boolean(b.name?.trim());
+      if (b.source === 'ms-ml' && !hasName) continue;
       await upsertPlace(client, {
         id: b.id,
         slug: `building-${b.id}`,
-        osmId: b.id,
+        osmId: b.source === 'osm' ? b.id : null,
         kind: 'BUILDING',
         buildingRole: b.role.toUpperCase(),
         name: hasName ? b.name.trim() : `Здание ${b.id}`,
@@ -191,13 +192,16 @@ export async function runSeed() {
         footprintGeoJson: { type: 'Polygon', coordinates: [b.ring] },
         levels: b.levels,
         areaSqm: Math.round(b.area),
-        metadata: { isNamed: hasName },
+        metadata: { isNamed: hasName, buildingSource: b.source ?? 'osm' },
         isFeaturedOnMap: FEATURED_BUILDING_IDS.has(b.id),
-        externalSource: 'OSM',
+        externalSource: b.source === 'ms-ml' ? 'MANUAL' : 'OSM',
         externalId: b.id,
       });
       totalUpserts++;
     }
+
+    // Retire obsolete shop records replaced during 2026 refresh (e.g. Покупочка -> Пятёрочка)
+    await client.query(`UPDATE places SET is_active = FALSE, updated_at = NOW() WHERE id IN ('shop-pokupochka')`);
 
     // 2. Shops & Essential Services + Opening Hours
     for (const s of data.ALEX_SHOPS) {
@@ -803,7 +807,7 @@ export async function runSeed() {
           },
           {
             heading: 'Где докупить всё в станице',
-            body: 'Горошек, свежую зелень и огурцы удобно взять в «Магните» или «Покупочке» на Советском переулке (31 декабря работают до вечера).',
+            body: 'Горошек, свежую зелень и огурцы удобно взять в «Магните» или «Пятёрочке» на Советском переулке (31 декабря работают до вечера).',
           },
         ],
       },

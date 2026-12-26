@@ -219,6 +219,23 @@ export class VillageBusService {
       items.push(m);
     }
 
+    // 3b. Recurring weekly event: Friday local bazaar next to Детский сад «Сказка»
+    const isFriday = new Date().getDay() === 5;
+    items.push({
+      id: 'bus-weekly-friday-bazaar',
+      kind: 'EVENT',
+      isPinned: isFriday,
+      title: 'Пятница — местный базар у д/с «Сказка»',
+      body: 'Каждую пятницу с 07:00 до 13:00 рядом с детским садом «Сказка»: свежие продукты, мёд, овощи, хозтовары и одежда.',
+      icon: '🧺',
+      accentColor: '#f59e0b',
+      source: 'SCHEDULE',
+      sourceLabel: 'Повторяющееся событие · Пт',
+      placeId: 'shop-friday-bazaar',
+      eventId: 'event-weekly-friday-bazaar',
+      dateLabel: isFriday ? 'Сегодня · 07:00–13:00' : 'Каждую пятницу',
+    });
+
     // 4. Upcoming seasonal herb windows & seasonal events
     const openHerbs = ALEX_HERB_SPOTS.filter((h) => evaluateHarvestWindow(h.months, season).isOpenNow);
     for (const h of openHerbs.slice(0, 2)) {

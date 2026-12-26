@@ -22,6 +22,7 @@ import {
   CalloutTarget,
   resolveDetailCardAnchor,
 } from './callout-leader-draw';
+import { BuildingDisplayMode } from './village-maplibre-style';
 import {
   GlobeVillageRenderer,
   VillageRenderResult,
@@ -76,6 +77,7 @@ export interface VillageViewportSnapshot {
   activeEntityId: string | null;
   selectedCallout: CalloutTarget | null;
   minibusReplayStartMs: number | null;
+  buildingMode: BuildingDisplayMode;
 }
 
 export interface VillageViewportCallbacks {
@@ -116,6 +118,7 @@ export class GlobeVillageViewportController {
   private targetPanX = 0;
   private targetPanY = 0;
   private lastFrameMs = 0;
+  private lastDrawMs = 0;
 
   // Multi-touch & pointer tracking (adapted from alekseevskaya-fishing/src/ui/mapGestures.ts)
   private readonly pointers = new Map<number, { x: number; y: number }>();
@@ -542,7 +545,13 @@ export class GlobeVillageViewportController {
     const hitB = this.findBuildingAt(sx, sy);
     if (hitB) {
       this.setHovered(null, null, null, hitB.id, null, null);
-      this.callbacks.onHoverTip({ icon: '🏠', title: hitB.name || 'Здание OSM', subtitle: hitB.addr || `Площадь ~${hitB.area} м²`, x: clientX, y: clientY });
+      this.callbacks.onHoverTip({
+        icon: hitB.role === 'school' ? '🏫' : hitB.role === 'medical' ? '🏥' : hitB.role === 'civic' ? '🏛️' : hitB.role === 'culture' ? '🎭' : hitB.role === 'shop' ? '🏪' : '🏠',
+        title: hitB.name || (hitB.source === 'ms-ml' ? 'Строение (спутник 2026)' : 'Здание OSM'),
+        subtitle: hitB.addr || `Площадь ~${hitB.area} м²`,
+        x: clientX,
+        y: clientY,
+      });
       this.canvas.style.cursor = 'pointer';
       return;
     }
@@ -570,6 +579,7 @@ export class GlobeVillageViewportController {
 
   private readonly renderLoop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.renderLoop);
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (!this.ctx) return;
 
     const dt = this.lastFrameMs ? Math.min(0.05, (now - this.lastFrameMs) / 1000) : 0.016;
@@ -582,6 +592,25 @@ export class GlobeVillageViewportController {
 
     const snap = this.callbacks.getSnapshot();
     const isZooming = Math.abs(this.targetZoom - this.zoom) > 0.008 || this.pointers.size >= 2;
+    const isMoving =
+      this.flyActive ||
+      this.isDragging ||
+      isZooming ||
+      Math.abs(this.velX) >= 0.05 ||
+      Math.abs(this.velY) >= 0.05;
+    const weatherCond = snap.weather.condition;
+    const needsHighFps =
+      isMoving ||
+      snap.minibusReplayStartMs !== null ||
+      weatherCond === 'rain' ||
+      weatherCond === 'snow' ||
+      weatherCond === 'storm';
+
+    // Adaptive FPS: 60 FPS during motion/weather, ~14 FPS when resting to keep CPU/GPU cool
+    if (!needsHighFps && this.lastDrawMs > 0 && now - this.lastDrawMs < 68) {
+      return;
+    }
+    this.lastDrawMs = now;
 
     if (this.flyActive) {
       const k = 1 - Math.exp(-dt * 9.5);
@@ -668,6 +697,7 @@ export class GlobeVillageViewportController {
       minibusReplayStartMs: snap.minibusReplayStartMs,
       suppressActiveLabel: true,
       isZooming,
+      buildingMode: snap.buildingMode,
       pickHover: this.pickHover,
     });
 

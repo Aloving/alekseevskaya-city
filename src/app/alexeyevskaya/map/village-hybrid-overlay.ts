@@ -7,11 +7,11 @@ import {
   getWatercolorVillagePalette,
 } from '@lemon/globus-core';
 import { ALEX_LANDMARKS, VillageLandmarkDef } from '../data/alexeyevskaya-data';
-import { ALEX_REAL_BUILDINGS } from '../data/alexeyevskaya-geometry';
+import { ALEX_BUILDING_BY_ID, ALEX_REAL_BUILDINGS } from '../data/alexeyevskaya-geometry';
 import { EvaluatedArchetypeState } from '../data/archetype-reactions';
 import {
   CITY_INFLUENCE_LAYERS,
-  ELECTRICIAN_POWER_NODES,
+  FRIDAY_BAZAAR_ZONE,
   InfluenceLayerId,
   evaluateHarvestWindow,
   getEventsForSeason,
@@ -26,6 +26,11 @@ import { SeasonId } from '../data/village-seasons';
 import { AmbientNpcPosition, computeAmbientCityTraffic } from '../data/village-traffic';
 import { VillageWeatherSnapshot } from '../weather/village-weather.service';
 import {
+  SCHOOL_BUILDING_ID,
+  SCHOOL_LANDMARK_ANCHOR,
+  drawSchoolArchitecturalAccent,
+} from './architectural-landmarks';
+import {
   CalloutCardAnchor,
   CalloutTarget,
   drawCalloutLeaderLine,
@@ -35,6 +40,8 @@ import { fanOutMarkers } from './map-fan-out';
 import { drawAnimatedMinibusForeground } from './minibus-canvas-draw';
 import { measureCachedTextWidth } from './text-measure-cache';
 import { VillageHoverTip, VillageSelectedEntity } from './village-viewport';
+
+const NAMED_REAL_BUILDINGS = ALEX_REAL_BUILDINGS.filter((b) => Boolean(b.name?.trim()));
 
 export interface HybridOverlaySnapshot {
   readonly theme: GlobusThemePalette;
@@ -119,8 +126,7 @@ export class VillageHybridOverlayRenderer {
     }
 
     const zoom = map.getZoom();
-    const isMoving = map.isMoving() || map.isZooming();
-    const fanIters = isMoving ? 6 : 18;
+    const fanIters = 14;
     const isSnowy = snap.season === 'winter' || snap.weather.condition === 'snow';
     const palKey = `${snap.theme.id}:${isSnowy}`;
     if (this.cachedPalKey !== palKey || !this.cachedPal) {
@@ -136,10 +142,30 @@ export class VillageHybridOverlayRenderer {
     const inView = (x: number, y: number, pad = 42): boolean =>
       x >= -pad && x <= width + pad && y >= -pad && y <= height + pad;
 
-    // 1. Cozy 2.5D storytelling landmarks: animated traffic light + Tsaplino pier & boat
+    // 1. Cozy 2.5D storytelling landmarks: animated traffic light, Tsaplino pier & boat, and Алексеевская СОШ architectural crown
     const pierPt = project(42.1932, 50.2881);
     if (inView(pierPt.x, pierPt.y)) {
       drawWatercolorPierAndBoat(ctx, pierPt.x, pierPt.y, Math.max(0.9, (zoom - 11.5) * 0.55), now, isSnowy);
+    }
+
+    const schoolPt = project(SCHOOL_LANDMARK_ANCHOR.pedimentLon, SCHOOL_LANDMARK_ANCHOR.pedimentLat);
+    if (zoom >= 13.4 && inView(schoolPt.x, schoolPt.y)) {
+      const schoolScale = Math.max(0.75, Math.min(1.4, (zoom - 12.6) * 0.45));
+      const schoolBuilding = ALEX_BUILDING_BY_ID.get(SCHOOL_BUILDING_ID);
+      const isSchoolSelected = snap.activeEntityId === SCHOOL_BUILDING_ID;
+      drawSchoolArchitecturalAccent(ctx, schoolPt.x, schoolPt.y - 16 * schoolScale, schoolScale, now, snap.theme.isDark, isSchoolSelected);
+      if (zoom >= 14.0) {
+        drawCartographicHaloLabel(ctx, '🏫 Алексеевская СОШ', schoolPt.x, schoolPt.y + 14, snap.theme.isDark, isSchoolSelected);
+      }
+      if (schoolBuilding) {
+        hits.push({
+          x: schoolPt.x,
+          y: schoolPt.y - 14 * schoolScale,
+          r: 14,
+          tip: { icon: '🏫', title: schoolBuilding.name ?? 'Алексеевская СОШ', subtitle: schoolBuilding.addr ?? 'ул. Ленина, 44А' },
+          entity: { kind: 'building', building: schoolBuilding },
+        });
+      }
     }
 
     for (const lm of ALEX_LANDMARKS) {
@@ -167,7 +193,7 @@ export class VillageHybridOverlayRenderer {
       }
     }
 
-    // 2. Influence area & route distance pills (running + tech-repair)
+    // 2. Influence area & route distance pills (running + tech-repair + Friday bazaar highlight)
     for (const area of getInfluenceAreasForSeason(snap.season)) {
       if (!snap.activeLayers.has(area.layer)) continue;
       const pt = project(area.center.lon, area.center.lat);
@@ -175,30 +201,17 @@ export class VillageHybridOverlayRenderer {
         this.drawPill(ctx, `${area.emoji} ${area.name}`, pt.x, pt.y, pal.pillBg, pal.pillInk, area.accentColor, false);
       }
     }
+    if ((snap.activeLayers.has('events') || snap.activeLayers.has('shops')) && zoom >= 13.6) {
+      const bpt = project(FRIDAY_BAZAAR_ZONE.center.lon, FRIDAY_BAZAAR_ZONE.center.lat);
+      if (inView(bpt.x, bpt.y)) {
+        drawCartographicHaloLabel(ctx, '🧺 Базар (Пт)', bpt.x, bpt.y + 18, snap.theme.isDark, false);
+      }
+    }
     for (const route of getRoutesForActiveLayers(snap.season, snap.activeLayers)) {
       const mid = route.pts[Math.floor(route.pts.length / 2)];
       const pt = project(mid[0], mid[1]);
       if (inView(pt.x, pt.y)) {
         this.drawPill(ctx, route.badgeText, pt.x, pt.y - 12, pal.pillBg, pal.pillInk, route.accentColor, false);
-      }
-    }
-
-    // 3. Power Substations
-    if (snap.activeLayers.has('power-grid')) {
-      for (const node of ELECTRICIAN_POWER_NODES) {
-        const pt = project(node.lon, node.lat);
-        if (!inView(pt.x, pt.y)) continue;
-        const active = snap.activeEntityId === node.id;
-        const r = active ? 14 : 11;
-        this.drawCircle(ctx, pt.x, pt.y, r, '⚡', '#eab308', pal.pillBg, active);
-        if (active || zoom >= 14.1) {
-          this.drawPill(ctx, node.name, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, '#eab308', active);
-        }
-        hits.push({
-          x: pt.x, y: pt.y, r: r + 5,
-          tip: { icon: '⚡', title: node.name, subtitle: node.sector },
-          entity: { kind: 'power', node },
-        });
       }
     }
 
@@ -234,7 +247,7 @@ export class VillageHybridOverlayRenderer {
         const it = raw[i];
         const fp = fanned[i];
         const active = snap.activeEntityId === it.shop.id;
-        const r = active ? 13.5 : it.highlightColor ? 11.5 : 10.5;
+        const r = 10.5;
         if (Math.hypot(fp.x - it.x, fp.y - it.y) > 5) {
           ctx.save();
           ctx.strokeStyle = 'rgba(120, 113, 108, 0.45)';
@@ -245,21 +258,22 @@ export class VillageHybridOverlayRenderer {
           ctx.stroke();
           ctx.restore();
         }
-        if (it.highlightColor) {
+        if (it.highlightColor || active) {
+          const auraColor = it.highlightColor ?? it.status.dotColor;
           ctx.save();
           ctx.beginPath();
-          ctx.arc(fp.x, fp.y, r + 5, 0, Math.PI * 2);
-          ctx.fillStyle = `${it.highlightColor}2e`;
+          ctx.arc(fp.x, fp.y, r + 4, 0, Math.PI * 2);
+          ctx.fillStyle = `${auraColor}28`;
           ctx.fill();
-          ctx.strokeStyle = it.highlightColor;
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = auraColor;
+          ctx.lineWidth = active ? 1.8 : 1.2;
           ctx.stroke();
           ctx.restore();
         }
         this.drawCircle(ctx, fp.x, fp.y, r, it.shop.icon, it.highlightColor ?? it.status.dotColor, pal.pillBg, active);
         ctx.save();
         ctx.beginPath();
-        ctx.arc(fp.x + r * 0.72, fp.y - r * 0.72, 3.8, 0, Math.PI * 2);
+        ctx.arc(fp.x + r * 0.72, fp.y - r * 0.72, 3.6, 0, Math.PI * 2);
         ctx.fillStyle = it.status.dotColor;
         ctx.fill();
         ctx.strokeStyle = pal.pillBg;
@@ -267,8 +281,8 @@ export class VillageHybridOverlayRenderer {
         ctx.stroke();
         ctx.restore();
 
-        const label = active ? `${it.shop.shortLabel} · ${it.status.badge}` : it.shop.shortLabel;
-        const labelFont = `${active || it.highlightColor ? '800' : '700'} 10px system-ui, sans-serif`;
+        const label = it.shop.shortLabel;
+        const labelFont = '700 10px system-ui, sans-serif';
         const halfW = measureCachedTextWidth(ctx, labelFont, label) * 0.5 + 8;
         const ly = fp.y - r - 10;
         const box = { l: fp.x - halfW, r: fp.x + halfW, t: ly - 9, b: ly + 9 };
@@ -291,15 +305,15 @@ export class VillageHybridOverlayRenderer {
       const pt = project(spot.lon, spot.lat);
       if (!inView(pt.x, pt.y)) continue;
       const active = snap.activeEntityId === spot.id;
-      const r = active ? 14 : 11.5;
+      const r = 11;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, r + 3.5, 0, Math.PI * 2);
       ctx.fillStyle = `${spot.accentColor}26`;
       ctx.fill();
       ctx.restore();
       this.drawCircle(ctx, pt.x, pt.y, r, spot.emoji, spot.accentColor, pal.pillBg, active);
-      this.drawPill(ctx, spot.shortLabel, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, spot.accentColor, true);
+      this.drawPill(ctx, spot.shortLabel, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, spot.accentColor, active);
       hits.push({
         x: pt.x, y: pt.y, r: r + 5,
         tip: { icon: spot.emoji, title: spot.title, subtitle: spot.hoursText },
@@ -307,22 +321,35 @@ export class VillageHybridOverlayRenderer {
       });
     }
 
-    // 5. Seasonal Fishing Spots (7 summer / 4 winter)
+    // 5. Seasonal Fishing Spots (7 summer / 4 winter) — steady radius + compact shortLabel + collision culling
     if (snap.activeLayers.has('fishing')) {
       const spots = getFishingSpotsForSeason(snap.season);
       const raw = spots.map((spot) => {
         const pt = project(spot.lon, spot.lat);
-        return { spot, x: pt.x, y: pt.y, r: 12 };
+        return { spot, x: pt.x, y: pt.y, r: 11.5 };
       }).filter((it) => inView(it.x, it.y));
-      const fanned = fanOutMarkers(raw, { w: width, h: height }, 5, 32, fanIters);
-      for (let i = 0; i < raw.length; i++) {
+      const fanned = fanOutMarkers(raw, { w: width, h: height }, 5, 30, fanIters);
+      const placedFishLabels: Array<{ l: number; r: number; t: number; b: number }> = [];
+      const fishOrder = raw
+        .map((_, idx) => idx)
+        .sort((a, b) => Number(snap.activeEntityId === raw[b].spot.id) - Number(snap.activeEntityId === raw[a].spot.id));
+
+      for (const i of fishOrder) {
         const it = raw[i];
         const fp = fanned[i];
         const active = snap.activeEntityId === it.spot.id;
-        const r = active ? 14.5 : 12;
+        const r = 11.5;
         this.drawCircle(ctx, fp.x, fp.y, r, it.spot.emoji, it.spot.accentColor, pal.pillBg, active);
         if (active || zoom >= 13.5) {
-          this.drawPill(ctx, it.spot.name, fp.x, fp.y + r + 10, pal.pillBg, pal.pillInk, it.spot.accentColor, active);
+          const pillText = it.spot.shortLabel;
+          const halfW = measureCachedTextWidth(ctx, '700 10px system-ui, sans-serif', pillText) * 0.5 + 8;
+          const ly = fp.y + r + 10;
+          const box = { l: fp.x - halfW, r: fp.x + halfW, t: ly - 9, b: ly + 9 };
+          const collides = placedFishLabels.some((p) => box.l < p.r && box.r > p.l && box.t < p.b && box.b > p.t);
+          if (active || !collides) {
+            placedFishLabels.push(box);
+            this.drawPill(ctx, pillText, fp.x, ly, pal.pillBg, pal.pillInk, it.spot.accentColor, active);
+          }
         }
         hits.push({
           x: fp.x, y: fp.y, r: r + 5,
@@ -332,19 +359,19 @@ export class VillageHybridOverlayRenderer {
       }
     }
 
-    // 6. Herb Spots with live harvest windows
+    // 6. Herb Spots with live harvest windows (steady non-expanding markers)
     if (snap.activeLayers.has('herbs')) {
       for (const herb of getHerbsForSeason(snap.season)) {
         const pt = project(herb.lon, herb.lat);
         if (!inView(pt.x, pt.y)) continue;
         const win = evaluateHarvestWindow(herb.months, snap.season);
         const active = snap.activeEntityId === herb.id;
-        const r = active ? 14.5 : win.isOpenNow ? 12.5 : 10.5;
+        const r = 11;
         if (win.isOpenNow) {
           ctx.save();
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, r + 5, 0, Math.PI * 2);
-          ctx.fillStyle = `${herb.accentColor}2e`;
+          ctx.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+          ctx.fillStyle = `${herb.accentColor}26`;
           ctx.fill();
           ctx.restore();
         }
@@ -353,7 +380,7 @@ export class VillageHybridOverlayRenderer {
           const pillText = win.isOpenNow
             ? `${herb.shortLabel} · 🟢 Сбор`
             : `${herb.shortLabel} · ${herb.windowShort}`;
-          this.drawPill(ctx, pillText, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, win.isOpenNow ? herb.accentColor : '#64748b', active || win.isOpenNow);
+          this.drawPill(ctx, pillText, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, win.isOpenNow ? herb.accentColor : '#64748b', active);
         }
         hits.push({
           x: pt.x, y: pt.y, r: r + 5,
@@ -390,7 +417,7 @@ export class VillageHybridOverlayRenderer {
       }
     }
 
-    // 7. Seasonal Event NPCs & Objects (Santa, Tree, Rink, Beaches, Fairs)
+    // 7. Seasonal & Recurring Weekly Event Objects (Friday Bazaar, Santa, Tree, Rink, Beaches, Fairs)
     if (snap.activeLayers.has('events')) {
       const evs = getEventsForSeason(snap.season);
       for (let i = 0; i < evs.length; i++) {
@@ -398,16 +425,15 @@ export class VillageHybridOverlayRenderer {
         const pt = project(ev.lon, ev.lat);
         if (!inView(pt.x, pt.y)) continue;
         const active = snap.activeEntityId === ev.id;
-        const r = active ? 15.5 : 13.5;
-        const haloPulse = 4 + (0.5 + 0.5 * Math.sin(now * 0.0032 + i)) * 5;
+        const r = 12;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, r + haloPulse, 0, Math.PI * 2);
-        ctx.fillStyle = `${ev.accentColor}26`;
+        ctx.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+        ctx.fillStyle = `${ev.accentColor}22`;
         ctx.fill();
         ctx.restore();
         this.drawCircle(ctx, pt.x, pt.y, r, ev.emoji, ev.accentColor, pal.pillBg, active);
-        this.drawPill(ctx, ev.title, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, ev.accentColor, true);
+        this.drawPill(ctx, ev.shortLabel ?? ev.title, pt.x, pt.y - r - 10, pal.pillBg, pal.pillInk, ev.accentColor, active);
         hits.push({
           x: pt.x, y: pt.y, r: r + 6,
           tip: { icon: ev.emoji, title: ev.title, subtitle: ev.scheduleBadge },
@@ -416,7 +442,7 @@ export class VillageHybridOverlayRenderer {
       }
     }
 
-    // 8. Live Moving City NPCs (clickable!)
+    // 8. Live Moving City NPCs (clickable, steady marker radius)
     if (snap.showTraffic) {
       const npcs = computeAmbientCityTraffic(now, snap.season, snap.weather);
       for (const npc of npcs) {
@@ -425,7 +451,7 @@ export class VillageHybridOverlayRenderer {
         const active = snap.activeEntityId === npc.id;
         const bob = Math.abs(Math.sin(now * 0.0085 + pt.x * 0.04)) * 2.5;
         const y = pt.y - 9 - bob;
-        const r = active ? 13 : 10.5;
+        const r = 10;
 
         ctx.save();
         ctx.beginPath();
@@ -446,7 +472,7 @@ export class VillageHybridOverlayRenderer {
       }
     }
 
-    // 9. Reactive Archetypes
+    // 9. Collection Anchors (steady radius, zero pulsing expansion)
     if (snap.showArchetypes) {
       for (let i = 0; i < snap.archetypeStates.length; i++) {
         const st = snap.archetypeStates[i];
@@ -459,14 +485,13 @@ export class VillageHybridOverlayRenderer {
 
         const excited = st.mood === 'hot' || st.mood === 'alert';
         const y = pt.y - 14;
-        const r = active ? 15.5 : excited ? 14 : 12.5;
-        const haloPulse = (0.5 + 0.5 * Math.sin(now * 0.003 + i)) * 5;
+        const r = 12;
 
         if (active || excited) {
           ctx.save();
           ctx.beginPath();
-          ctx.arc(pt.x, y, r + 4 + haloPulse, 0, Math.PI * 2);
-          ctx.fillStyle = st.mood === 'alert' ? 'rgba(239, 68, 68, 0.24)' : `${arch.accentColor}2e`;
+          ctx.arc(pt.x, y, r + 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = st.mood === 'alert' ? 'rgba(239, 68, 68, 0.22)' : `${arch.accentColor}26`;
           ctx.fill();
           ctx.restore();
         }
@@ -479,11 +504,10 @@ export class VillageHybridOverlayRenderer {
         ctx.restore();
 
         const border = st.mood === 'alert' ? '#ef4444' : arch.accentColor;
-        this.drawCircle(ctx, pt.x, y, r, arch.emoji, border, pal.pillBg, active || excited);
+        this.drawCircle(ctx, pt.x, y, r, arch.emoji, border, pal.pillBg, active);
         if (active || excited || zoom >= 13.8) {
           const pinName = arch.curatorName ?? arch.name;
-          const text = excited ? `${pinName} · ${st.statusBadge}` : pinName;
-          this.drawPill(ctx, text, pt.x, y - r - 10, pal.pillBg, pal.pillInk, border, active || excited);
+          this.drawPill(ctx, pinName, pt.x, y - r - 10, pal.pillBg, pal.pillInk, border, active);
         }
         hits.push({
           x: pt.x, y, r: r + 6,
@@ -502,7 +526,7 @@ export class VillageHybridOverlayRenderer {
       const pt = project(pin.lon, pin.lat);
       if (!inView(pt.x, pt.y)) continue;
       const active = snap.activePinId === pin.id;
-      const r = active ? 14 : 11.5;
+      const r = 11.5;
       this.drawCircle(ctx, pt.x, pt.y - 16, r, pin.emoji, pin.color, pin.accentBg, active);
       hits.push({
         x: pt.x, y: pt.y - 16, r: r + 5,
@@ -516,7 +540,7 @@ export class VillageHybridOverlayRenderer {
       const rightLimit = snap.detailCardAnchor ? snap.detailCardAnchor.left - 18 : width - 16;
       const placedBuildingBoxes: Array<{ l: number; r: number; t: number; b: number }> = [];
       const seenNames = new Set<string>();
-      for (const b of ALEX_REAL_BUILDINGS) {
+      for (const b of NAMED_REAL_BUILDINGS) {
         const raw = b.name?.trim();
         if (!raw) continue;
         const norm = raw.toLowerCase();
@@ -643,8 +667,10 @@ export class VillageHybridOverlayRenderer {
     bold: boolean,
   ): void {
     ctx.save();
-    const font = `${bold ? '800' : '700'} 10px system-ui, sans-serif`;
-    const w = measureCachedTextWidth(ctx, font, text) + 13;
+    const label = text.length > 22 ? `${text.slice(0, 21)}…` : text;
+    // Constant font weight keeps pill width stable when selecting/hovering markers
+    const font = '700 10px system-ui, sans-serif';
+    const w = measureCachedTextWidth(ctx, font, label) + 13;
     ctx.font = font;
     const h = 18;
     ctx.beginPath();
@@ -652,12 +678,12 @@ export class VillageHybridOverlayRenderer {
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.strokeStyle = border;
-    ctx.lineWidth = bold ? 1.5 : 0.9;
+    ctx.lineWidth = bold ? 1.6 : 0.9;
     ctx.stroke();
     ctx.fillStyle = ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y + 0.5);
+    ctx.fillText(label, x, y + 0.5);
     ctx.restore();
   }
 }

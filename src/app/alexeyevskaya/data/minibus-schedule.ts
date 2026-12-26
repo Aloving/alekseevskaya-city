@@ -1,5 +1,14 @@
 import { VillageLonLat } from './alexeyevskaya-geometry';
 
+export interface MinibusDepartureSlot {
+  readonly id: string;
+  readonly boardingTime: string;
+  readonly departureTime: string;
+  readonly title: string;
+  readonly note: string;
+  readonly isApproximate?: boolean;
+}
+
 export interface MinibusStopDef {
   readonly id: string;
   readonly name: string;
@@ -14,6 +23,7 @@ export interface MinibusStopDef {
   readonly lon: number;
   readonly accentColor: string;
   readonly photoUrl: string;
+  readonly departures: readonly MinibusDepartureSlot[];
   readonly checkpoints: readonly { readonly time: string; readonly label: string }[];
   readonly tips: string;
 }
@@ -21,9 +31,9 @@ export interface MinibusStopDef {
 export const ALEX_MINIBUS_STOP: MinibusStopDef = {
   id: 'minibus-polyclinic',
   name: 'Маршрутки · Поликлиника',
-  shortLabel: 'Маршрутка · 05:45',
-  routeNumber: '№ 105 (заглушка)',
-  phonePlaceholder: '+7 (900) 000-00-00 (заглушка)',
+  shortLabel: 'Маршрутки',
+  routeNumber: 'Районные рейсы',
+  phonePlaceholder: '+7 (900) 000-00-00 · диспетчер (заглушка)',
   boardingTime: '05:45',
   departureTime: '06:00',
   destination: 'Поликлиника → пер. Васильева → АЗС «Лукойл» → выезд из станицы',
@@ -32,13 +42,46 @@ export const ALEX_MINIBUS_STOP: MinibusStopDef = {
   lon: 42.1866,
   accentColor: '#0ea5e9',
   photoUrl: 'places/minibus-exit.svg',
+  departures: [
+    {
+      id: 'dep-0600',
+      boardingTime: '05:45',
+      departureTime: '06:00',
+      title: 'Ранний утренний рейс',
+      note: 'Подача к 05:45 у Поликлиники, выезд ровно в 06:00',
+    },
+    {
+      id: 'dep-1045',
+      boardingTime: '10:35',
+      departureTime: '10:45',
+      title: 'Утренне-дневной рейс',
+      note: 'От Поликлиники через центр и выезд к трассе',
+      isApproximate: true,
+    },
+    {
+      id: 'dep-1200',
+      boardingTime: '11:50',
+      departureTime: '12:00',
+      title: 'Полуденный рейс',
+      note: 'Отправление около полудня, посадка за 10 мин',
+      isApproximate: true,
+    },
+    {
+      id: 'dep-1530',
+      boardingTime: '15:20',
+      departureTime: '15:30',
+      title: 'Послеобеденный рейс',
+      note: 'По наполнению и сезону — лучше уточнить по телефону',
+      isApproximate: true,
+    },
+  ],
   checkpoints: [
     { time: '05:45', label: 'Подача и посадка у Поликлиники' },
     { time: '06:00', label: 'Отправление · выезд через Светофор и пер. Васильева' },
     { time: '06:05', label: 'Проезд АЗС «Лукойл» на выезде' },
     { time: '06:08', label: 'Выход на трассу (выезд из станицы)' },
   ],
-  tips: 'Лучше подходить к Поликлинике к 05:40–05:45: номер маршрута и телефон диспетчера в прототипе указаны как заглушка.',
+  tips: 'Первый рейс стабильно подаётся к 05:45 и отходит в 06:00. Для дневных рейсов время ориентировочное — позже заменим на точное расписание и контакты водителей.',
 };
 
 /** Real OSM road waypoints from Policlinic → Traffic Light → Vasilyeva Ln → Lukoil Gas Station → Highway Exit. */

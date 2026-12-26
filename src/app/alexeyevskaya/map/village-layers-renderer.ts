@@ -8,8 +8,7 @@ import {
 import { VillageFishingSpot, getFishingSpotsForSeason } from '../data/fishing-spots';
 import {
   CITY_INFLUENCE_LAYERS,
-  ELECTRICIAN_POWER_LINES,
-  ELECTRICIAN_POWER_NODES,
+  FRIDAY_BAZAAR_ZONE,
   HerbSpotDef,
   InfluenceLayerId,
   PowerNodeDef,
@@ -22,6 +21,7 @@ import {
   getRoutesForActiveLayers,
   getThematicSpotsForActiveLayers,
 } from '../data/archetypes-layers';
+import { SCHOOL_COURTYARD_RING } from './architectural-landmarks';
 import { SeasonId } from '../data/village-seasons';
 import { AmbientNpcPosition, computeAmbientCityTraffic } from '../data/village-traffic';
 import { VillageWeatherSnapshot } from '../weather/village-weather.service';
@@ -164,7 +164,7 @@ export class VillageLayersRenderer {
   ): void {
     const { activeLayers, season, now } = input;
 
-    // 1. Mushroom / Garden / Farm influence zones
+    // 1. Mushroom / Garden / Farm influence zones + Friday Bazaar highlight + School Courtyard
     const areas = getInfluenceAreasForSeason(season);
     ctx.save();
     for (const area of areas) {
@@ -186,38 +186,43 @@ export class VillageLayersRenderer {
       const c = project(proj, area.center.lon, area.center.lat);
       drawPill(ctx, `${area.emoji} ${area.name}`, c.x, c.y, pal, area.accentColor, false);
     }
+
+    // School architectural courtyard plaza (Алексеевская СОШ)
+    ctx.beginPath();
+    for (let i = 0; i < SCHOOL_COURTYARD_RING.length; i++) {
+      const pt = project(proj, SCHOOL_COURTYARD_RING[i][0], SCHOOL_COURTYARD_RING[i][1]);
+      if (i === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.closePath();
+    ctx.setLineDash([]);
+    ctx.fillStyle = pal.isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(239, 227, 198, 0.85)';
+    ctx.fill();
+    ctx.strokeStyle = pal.isDark ? 'rgba(148, 163, 184, 0.5)' : 'rgba(180, 83, 60, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Friday Bazaar highlighted ground zone beside д/с «Сказка»
+    if (activeLayers.has('events') || activeLayers.has('shops')) {
+      ctx.beginPath();
+      for (let i = 0; i < FRIDAY_BAZAAR_ZONE.ring.length; i++) {
+        const pt = project(proj, FRIDAY_BAZAAR_ZONE.ring[i][0], FRIDAY_BAZAAR_ZONE.ring[i][1]);
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+    }
     ctx.restore();
 
     // 1b. Minibus exit corridor (Поликлиника → АЗС «Лукойл» → выезд)
     if (activeLayers.has('minibus')) {
       drawMinibusRouteCorridor(ctx, (lon, lat) => project(proj, lon, lat), now);
-    }
-
-    // 2. Electrician power-grid lines
-    if (activeLayers.has('power-grid')) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      const storm = input.weather.condition === 'storm' || input.weather.windSpeedKmh >= 22;
-      for (const line of ELECTRICIAN_POWER_LINES) {
-        ctx.beginPath();
-        for (let i = 0; i < line.pts.length; i++) {
-          const pt = project(proj, line.pts[i][0], line.pts[i][1]);
-          if (i === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        }
-        ctx.strokeStyle = storm ? 'rgba(239, 68, 68, 0.32)' : 'rgba(234, 179, 8, 0.28)';
-        ctx.lineWidth = line.voltageKv >= 10 ? 7 : 5;
-        ctx.setLineDash([]);
-        ctx.stroke();
-
-        ctx.strokeStyle = storm ? '#f59e0b' : '#eab308';
-        ctx.lineWidth = line.voltageKv >= 10 ? 2.6 : 1.9;
-        ctx.setLineDash([8, 6]);
-        ctx.lineDashOffset = -(now * (storm ? 0.04 : 0.018));
-        ctx.stroke();
-      }
-      ctx.restore();
     }
 
     // 3. Thematic routes (Runner jogging tracks + Tech & Repair center route)
@@ -262,7 +267,7 @@ export class VillageLayersRenderer {
     drawPill: PillFn,
   ): LayersRenderResult {
     const { activeLayers, season, now, nowDate, width, height } = input;
-    const fanIters = input.isZooming ? 6 : 18;
+    const fanIters = 14;
     if (now - this.lastStatusRefresh > 15000 || this.cachedShopStatuses.size === 0) {
       this.lastStatusRefresh = now;
       this.cachedShopStatuses.clear();
@@ -289,7 +294,7 @@ export class VillageLayersRenderer {
         const active = input.activeEntityId === npc.id || input.hoveredEntityId === npc.id;
         const bob = Math.abs(Math.sin(now * 0.008 + pt.x * 0.05)) * 2.2;
         const y = pt.y - 8 - bob;
-        const r = active ? 12.5 : 9.5;
+        const r = 10;
         ctx.beginPath();
         ctx.ellipse(pt.x, pt.y + 1, 5.5, 2.3, 0, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(30, 41, 59, 0.24)';
@@ -313,20 +318,6 @@ export class VillageLayersRenderer {
         npcs.push({ npc, x: pt.x, y, radius: r + 6 });
       }
       ctx.restore();
-    }
-
-    // 2. Power substations (when power-grid is active)
-    if (activeLayers.has('power-grid')) {
-      for (const node of ELECTRICIAN_POWER_NODES) {
-        const pt = project(proj, node.lon, node.lat);
-        const active = input.activeEntityId === node.id || input.hoveredEntityId === node.id;
-        const r = active ? 13 : 10.5;
-        this.drawCircleMarker(ctx, pt.x, pt.y, r, '⚡', '#eab308', pal.pillBg, active);
-        powerNodes.push({ node, x: pt.x, y: pt.y, radius: r + 4 });
-        if (active || proj.zoom >= 1.5) {
-          drawPill(ctx, node.name, pt.x, pt.y - r - 9, pal, '#eab308', active);
-        }
-      }
     }
 
     // 3. Shops & opening-hours badges (shown when 'shops' is ON, OR when linked to an active thematic layer!)
@@ -363,7 +354,7 @@ export class VillageLayersRenderer {
         const item = rawShops[i];
         const fp = fanned[i];
         const active = input.activeEntityId === item.shop.id || input.hoveredEntityId === item.shop.id;
-        const r = active ? 13.5 : item.highlightColor ? 11.5 : 10;
+        const r = 10.5;
 
         if (Math.hypot(fp.x - item.x, fp.y - item.y) > 6) {
           ctx.save();
@@ -377,14 +368,15 @@ export class VillageLayersRenderer {
         }
 
         // Theme-linked aura when an archetype/layer includes this shared village shop
-        if (item.highlightColor) {
+        if (item.highlightColor || active) {
+          const auraColor = item.highlightColor ?? item.status.dotColor;
           ctx.save();
           ctx.beginPath();
-          ctx.arc(fp.x, fp.y, r + 5, 0, Math.PI * 2);
-          ctx.fillStyle = `${item.highlightColor}2e`;
+          ctx.arc(fp.x, fp.y, r + 4, 0, Math.PI * 2);
+          ctx.fillStyle = `${auraColor}28`;
           ctx.fill();
-          ctx.strokeStyle = item.highlightColor;
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = auraColor;
+          ctx.lineWidth = active ? 1.8 : 1.2;
           ctx.stroke();
           ctx.restore();
         }
@@ -394,7 +386,7 @@ export class VillageLayersRenderer {
         // Live open/closed status dot
         ctx.save();
         ctx.beginPath();
-        ctx.arc(fp.x + r * 0.72, fp.y - r * 0.72, 3.8, 0, Math.PI * 2);
+        ctx.arc(fp.x + r * 0.72, fp.y - r * 0.72, 3.6, 0, Math.PI * 2);
         ctx.fillStyle = item.status.dotColor;
         ctx.fill();
         ctx.strokeStyle = pal.pillBg;
@@ -404,9 +396,9 @@ export class VillageLayersRenderer {
 
         shops.push({ shop: item.shop, status: item.status, x: fp.x, y: fp.y, radius: r + 5 });
 
-        // Crisp collision-free label (Fix Price, Почта · Ozon, Ремонт телефонов, Матрица · ПК, etc.)
-        const label = active ? `${item.shop.shortLabel} · ${item.status.badge}` : item.shop.shortLabel;
-        const labelFont = `${active || item.highlightColor ? '800' : '700'} 10px system-ui, sans-serif`;
+        // Crisp collision-free label (steady text, never expands on hover/select)
+        const label = item.shop.shortLabel;
+        const labelFont = '700 10px system-ui, sans-serif';
         const halfW = measureCachedTextWidth(ctx, labelFont, label) * 0.5 + 8;
         const ly = fp.y - r - 10;
         const box = { l: fp.x - halfW, r: fp.x + halfW, t: ly - 9, b: ly + 9 };
@@ -425,52 +417,61 @@ export class VillageLayersRenderer {
         const pt = project(proj, spot.lon, spot.lat);
         if (pt.x < -30 || pt.x > width + 30 || pt.y < -30 || pt.y > height + 30) continue;
         const active = input.activeEntityId === spot.id || input.hoveredEntityId === spot.id;
-        const r = active ? 14 : 11.5;
+        const r = 11;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, r + 3.5, 0, Math.PI * 2);
         ctx.fillStyle = `${spot.accentColor}26`;
         ctx.fill();
         ctx.restore();
         this.drawCircleMarker(ctx, pt.x, pt.y, r, spot.emoji, spot.accentColor, pal.pillBg, active);
-        drawPill(ctx, spot.shortLabel, pt.x, pt.y - r - 10, pal, spot.accentColor, true);
+        drawPill(ctx, spot.shortLabel, pt.x, pt.y - r - 10, pal, spot.accentColor, active);
         thematicSpots.push({ spot, x: pt.x, y: pt.y, radius: r + 5 });
       }
     }
 
-    // 4. Seasonal Fishing Spots (summer open-water from alekseevskaya-fishing vs winter ice spots)
+    // 4. Seasonal Fishing Spots — steady radius + compact shortLabel + collision culling
     if (activeLayers.has('fishing')) {
       const seasonSpots = getFishingSpotsForSeason(season);
       const raw = seasonSpots.map((spot) => {
         const pt = project(proj, spot.lon, spot.lat);
-        return { spot, x: pt.x, y: pt.y, r: 12 };
+        return { spot, x: pt.x, y: pt.y, r: 11.5 };
       });
-      const fanned = fanOutMarkers(raw, { w: width, h: height }, 5, 36, fanIters);
+      const fanned = fanOutMarkers(raw, { w: width, h: height }, 5, 32, fanIters);
+      const placedFishLabels: Array<{ l: number; r: number; t: number; b: number }> = [];
       for (let i = 0; i < raw.length; i++) {
         const item = raw[i];
         const fp = fanned[i];
         const active = input.activeEntityId === item.spot.id || input.hoveredEntityId === item.spot.id;
-        const r = active ? 14 : 11.5;
+        const r = 11.5;
         this.drawCircleMarker(ctx, fp.x, fp.y, r, item.spot.emoji, item.spot.accentColor, pal.pillBg, active);
         fishingSpots.push({ spot: item.spot, x: fp.x, y: fp.y, radius: r + 5 });
         if (active || proj.zoom >= 1.35) {
-          drawPill(ctx, item.spot.name, fp.x, fp.y + r + 10, pal, item.spot.accentColor, active);
+          const pillText = item.spot.shortLabel;
+          const halfW = measureCachedTextWidth(ctx, '700 10px system-ui, sans-serif', pillText) * 0.5 + 8;
+          const ly = fp.y + r + 10;
+          const box = { l: fp.x - halfW, r: fp.x + halfW, t: ly - 9, b: ly + 9 };
+          const collides = placedFishLabels.some((p) => box.l < p.r && box.r > p.l && box.t < p.b && box.b > p.t);
+          if (active || !collides) {
+            placedFishLabels.push(box);
+            drawPill(ctx, pillText, fp.x, ly, pal, item.spot.accentColor, active);
+          }
         }
       }
     }
 
-    // 5. Herbalist foraging points with live harvest window indicator
+    // 5. Herbalist foraging points with live harvest window indicator (steady non-expanding markers)
     if (activeLayers.has('herbs')) {
       for (const herb of getHerbsForSeason(season)) {
         const pt = project(proj, herb.lon, herb.lat);
         const win = evaluateHarvestWindow(herb.months, season);
         const active = input.activeEntityId === herb.id || input.hoveredEntityId === herb.id;
-        const r = active ? 14 : win.isOpenNow ? 12 : 10.5;
+        const r = 11;
         if (win.isOpenNow) {
           ctx.save();
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, r + 5, 0, Math.PI * 2);
-          ctx.fillStyle = `${herb.accentColor}2b`;
+          ctx.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+          ctx.fillStyle = `${herb.accentColor}26`;
           ctx.fill();
           ctx.restore();
         }
@@ -480,7 +481,7 @@ export class VillageLayersRenderer {
           const pillText = win.isOpenNow
             ? `${herb.shortLabel} · 🟢 Сбор`
             : `${herb.shortLabel} · ${herb.windowShort}`;
-          drawPill(ctx, pillText, pt.x, pt.y - r - 10, pal, win.isOpenNow ? herb.accentColor : '#64748b', active || win.isOpenNow);
+          drawPill(ctx, pillText, pt.x, pt.y - r - 10, pal, win.isOpenNow ? herb.accentColor : '#64748b', active);
         }
       }
     }
@@ -499,27 +500,25 @@ export class VillageLayersRenderer {
       );
     }
 
-    // 6. Temporary Seasonal Event NPCs & Objects (Santa in winter, Beaches in summer, Fairs in spring/autumn)
+    // 6. Seasonal & Recurring Weekly Event Objects (steady aura, zero pulsing expansion)
     if (activeLayers.has('events')) {
       for (let i = 0; i < getEventsForSeason(season).length; i++) {
         const ev = getEventsForSeason(season)[i];
         const pt = project(proj, ev.lon, ev.lat);
         const active = input.activeEntityId === ev.id || input.hoveredEntityId === ev.id;
-        const r = active ? 15.5 : 13.5;
-        const haloPulse = 4 + (0.5 + 0.5 * Math.sin(now * 0.0032 + i)) * 5;
+        const r = 12;
 
-        // Calm breathing aura ring (steady marker & label)
         ctx.save();
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, r + haloPulse, 0, Math.PI * 2);
-        ctx.fillStyle = `${ev.accentColor}26`;
+        ctx.arc(pt.x, pt.y, r + 4, 0, Math.PI * 2);
+        ctx.fillStyle = `${ev.accentColor}22`;
         ctx.fill();
         ctx.restore();
 
         this.drawCircleMarker(ctx, pt.x, pt.y, r, ev.emoji, ev.accentColor, pal.pillBg, active);
         events.push({ event: ev, x: pt.x, y: pt.y, radius: r + 6 });
         if (active || proj.zoom >= 1.05) {
-          drawPill(ctx, ev.title, pt.x, pt.y - r - 10, pal, ev.accentColor, true);
+          drawPill(ctx, ev.shortLabel ?? ev.title, pt.x, pt.y - r - 10, pal, ev.accentColor, active);
         }
       }
     }

@@ -5,6 +5,7 @@ import { evaluateArchetypeThread } from '../data/archetype-threads.data';
 import {
   ALEX_RUNNING_ROUTES,
   ALEX_THEMATIC_SPOTS,
+  ELECTRICITY_SERVICE_INFO,
   InfluenceLayerId,
   MONTH_SHORT_RU,
   ThematicSpotDef,
@@ -41,6 +42,7 @@ const ROLE_LABELS: Record<BuildingRole, { icon: string; label: string; color: st
 })
 export class VillageDetailCardComponent {
   readonly monthsShort = MONTH_SHORT_RU;
+  readonly electricityService = ELECTRICITY_SERVICE_INFO;
 
   readonly entity = input.required<VillageSelectedEntity>();
   readonly season = input<SeasonId>('summer');

@@ -9,6 +9,7 @@
     "build": "ng build",
     "db:up": "docker compose up -d postgres",
     "db:seed": "node server/src/seed.mjs",
+    "data:sync-buildings": "node server/src/sync-buildings.mjs",
     "api:start": "node server/src/index.mjs"
   },
   "dependencies": {

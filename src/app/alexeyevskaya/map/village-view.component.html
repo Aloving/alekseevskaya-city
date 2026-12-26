@@ -125,7 +125,7 @@
             <span aria-hidden="true">🏪</span>
             <span class="min-w-0 flex-1 text-left">
               <span class="block truncate font-bold">Магазины</span>
-              <span class="city-chip__sub block truncate">Открыто {{ openShopsCount() }} из {{ shopStatuses().length }} · от жителей</span>
+              <span class="city-chip__sub block truncate">Открыто {{ openShopsCount() }} из {{ shopStatuses().length }} · базар по Пт</span>
             </span>
             @if (activeLayers().has('shops')) {
               <span class="city-chip__badge city-chip__badge--active">на карте</span>
@@ -137,19 +137,17 @@
           <button
             type="button"
             class="city-chip city-chip--collection"
-            [class.is-active]="activeLayers().has('minibus') || activeEntityId() === 'minibus-polyclinic-exit'"
+            [class.is-active]="activeLayers().has('minibus') || activeEntityId() === minibusStop.id"
             style="--chip-accent: #0ea5e9"
             (click)="triggerMinibusDeparture()"
           >
             <span aria-hidden="true">🚐</span>
             <span class="min-w-0 flex-1 text-left">
               <span class="block truncate font-bold">Маршрутки</span>
-              <span class="city-chip__sub block truncate">Посадка 05:45 · выезд 06:00</span>
+              <span class="city-chip__sub block truncate">{{ minibusStop.departures.length }} рейса в день · расписание</span>
             </span>
             @if (activeLayers().has('minibus')) {
               <span class="city-chip__badge city-chip__badge--active">на карте</span>
-            } @else {
-              <span class="city-chip__badge">06:00</span>
             }
           </button>
 
@@ -169,8 +167,6 @@
               </span>
               @if (activeArchetypeId() === st.archetype.id) {
                 <span class="city-chip__badge city-chip__badge--active">на карте</span>
-              } @else {
-                <span class="city-chip__curator">{{ st.archetype.curatorBadge }}</span>
               }
             </button>
           }
@@ -185,7 +181,7 @@
             <span aria-hidden="true">🎉</span>
             <span class="min-w-0 flex-1 text-left">
               <span class="block truncate font-bold">События сезона</span>
-              <span class="city-chip__sub block truncate">Праздники, ярмарки и сезонные точки</span>
+              <span class="city-chip__sub block truncate">Пятничный базар, ярмарки и праздники</span>
             </span>
             @if (activeLayers().has('events')) {
               <span class="city-chip__badge city-chip__badge--active">на карте</span>
@@ -212,13 +208,43 @@
               </span>
               @if (activeArchetypeId() === st.archetype.id) {
                 <span class="city-chip__badge city-chip__badge--active">на карте</span>
-              } @else {
-                <span class="city-chip__curator">{{ st.archetype.curatorBadge }}</span>
               }
             </button>
           }
 
           <div class="city-rail__section-label">На карте</div>
+          <div class="px-1 pb-1">
+            <div class="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">Отображение домов</div>
+            <div class="grid grid-cols-3 gap-1" role="group" aria-label="Режим отображения зданий">
+              <button
+                type="button"
+                class="city-cat-pill justify-center"
+                [class.is-active]="buildingMode() === 'auto-lod'"
+                (click)="buildingMode.set('auto-lod')"
+                title="Вдали частные дома плоские 2D, при приближении плавно вырастают в 3D"
+              >
+                2D→3D
+              </button>
+              <button
+                type="button"
+                class="city-cat-pill justify-center"
+                [class.is-active]="buildingMode() === 'hero-only'"
+                (click)="buildingMode.set('hero-only')"
+                title="В 3D только главные и именные здания, частный сектор лёгким контуром"
+              >
+                Главные
+              </button>
+              <button
+                type="button"
+                class="city-cat-pill justify-center"
+                [class.is-active]="buildingMode() === 'all-3d'"
+                (click)="buildingMode.set('all-3d')"
+                title="Все 3 228 зданий в 3D на любом масштабе"
+              >
+                Все 3D
+              </button>
+            </div>
+          </div>
           <button
             type="button"
             class="city-chip"
@@ -270,6 +296,7 @@
         [showLandmarkLabels]="showLandmarkLabels()"
         [sidebarOpen]="railOpen()"
         [isPickMode]="isPickMode()"
+        [buildingMode]="buildingMode()"
         (selectPin)="selectPin.emit($event)"
         (selectEntity)="handleSelectEntity($event)"
         (hoverTip)="hoveredTip.set($event)"
@@ -304,6 +331,15 @@
           {{ isHybridTilted() ? '2.5D' : '2D' }}
         </button>
       }
+      <button
+        type="button"
+        class="globe-panel city-zoom-btn text-[10px] font-extrabold"
+        [class.globe-panel--dark]="theme().isDark"
+        (click)="cycleBuildingMode()"
+        [title]="buildingModeTitle()"
+      >
+        {{ buildingModeShort() }}
+      </button>
       <button type="button" class="globe-panel city-zoom-btn" [class.globe-panel--dark]="theme().isDark" (click)="resetCamera()" title="Сбросить вид">⌖</button>
     </div>
 

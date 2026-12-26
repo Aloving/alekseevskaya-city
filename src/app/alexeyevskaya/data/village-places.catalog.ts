@@ -56,6 +56,19 @@ const BUILDING_ROLE_META: Record<
   residential: { icon: '🏠', label: 'Здание', color: '#d48b6a', category: 'civic' },
 };
 
+function pickBuildingIcon(name: string, role: BuildingRole): string {
+  const n = name.toLowerCase();
+  if (n.includes('храм') || n.includes('церков')) return '⛪';
+  if (n.includes('музей')) return '🏺';
+  if (n.includes('пожар')) return '🚒';
+  if (n.includes('суд') || n.includes('прокурат')) return '⚖️';
+  if (n.includes('мвд') || n.includes('гибдд') || n.includes('миграц')) return '🚓';
+  if (n.includes('детский сад')) return '🧸';
+  if (n.includes('нотариус')) return '📜';
+  if (n.includes('социальн') || n.includes('сфр')) return '🤝';
+  return BUILDING_ROLE_META[role].icon;
+}
+
 function normalizePlaceName(name: string): string {
   return name.toLowerCase().replace(/[«»"„“']/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -106,13 +119,14 @@ export function buildVillagePlacesCatalog(nowDate = new Date()): readonly Villag
 
     const meta = BUILDING_ROLE_META[b.role];
     const cleanName = b.name!.trim();
+    const icon = pickBuildingIcon(cleanName, b.role);
     entries.push({
       id: b.id,
       kind: 'building',
       category: meta.category,
       name: cleanName,
       subtitle: b.addr || meta.label,
-      icon: meta.icon,
+      icon,
       accentColor: meta.color,
       lat: b.cy,
       lon: b.cx,

@@ -6,20 +6,23 @@ import { GeoJSONSource, Map as MaplibreMap } from 'maplibre-gl';
 import {
   ALEX_VILLAGE_CENTER, ALEX_ZONES,
 } from '../data/alexeyevskaya-data';
-import { ALEX_REAL_BUILDINGS } from '../data/alexeyevskaya-geometry';
+import { ALEX_BUILDING_BY_ID } from '../data/alexeyevskaya-geometry';
 import { EvaluatedArchetypeState } from '../data/archetype-reactions';
 import { InfluenceLayerId } from '../data/archetypes-layers';
 import { SeasonId } from '../data/village-seasons';
 import {
+  BuildingDisplayMode,
   appendHybridCityLayersToStyle,
-  buildBuildings3dGeoJson,
+  buildHeroBuildings3dGeoJson,
   buildInfluenceAreasGeoJson,
   buildMinibusRouteGeoJson,
   buildPowerLinesGeoJson,
+  buildResidentialBuildingsGeoJson,
   buildRunningRoutesGeoJson,
   buildVillageArcsGeoJson,
   loadMaplibreBasemap,
 } from './village-maplibre-style';
+import { buildArchitecturalLandmarksGeoJson } from './architectural-landmarks';
 import { CalloutCardAnchor, CalloutTarget, resolveDetailCardAnchor } from './callout-leader-draw';
 import { VillageHybridOverlayRenderer } from './village-hybrid-overlay';
 import { VillageHoverTip, VillageSelectedEntity } from './village-viewport';
@@ -71,6 +74,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
   readonly showLandmarkLabels = input(false);
   readonly sidebarOpen = input(false);
   readonly isPickMode = input(false);
+  readonly buildingMode = input<BuildingDisplayMode>('auto-lod');
 
   readonly selectPin = output<GlobePinItem>();
   readonly selectEntity = output<VillageSelectedEntity>();
@@ -111,7 +115,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       this.dragGuardUnlocked = false;
     });
 
-    // Update live GeoJSON sources immediately when layers/building selection/arcs change
+    // Update live GeoJSON sources immediately when layers/building selection/arcs/mode change
     effect(() => {
       this.activeLayers();
       this.season();
@@ -119,6 +123,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       this.activePinId();
       this.activeBuildingId();
       this.showZones();
+      this.buildingMode();
       if (this.map && this.styleLoaded) {
         this.syncOverlayLayers();
         this.emitActivePinPos();
@@ -198,6 +203,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       showZones: this.showZones(),
       activeLayers: this.activeLayers(),
       activeBuildingId: this.activeBuildingId(),
+      buildingMode: this.buildingMode(),
       arcsGeoJson: buildVillageArcsGeoJson(this.arcs(), this.activePinId()),
     });
 
@@ -299,11 +305,17 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
           return;
         }
 
-        // 2. Real 3D extruded OSM buildings
-        if (map.getLayer('alex-buildings-3d')) {
-          const bHits = map.queryRenderedFeatures(ev.point, { layers: ['alex-buildings-3d'] });
+        // 2. Real 3D/2D extruded buildings & architectural hero landmarks (e.g. Алексеевская СОШ)
+        const buildingLayers = [
+          'alex-arch-landmarks-3d',
+          'alex-hero-buildings-3d',
+          'alex-residential-3d',
+          'alex-residential-2d',
+        ].filter((lid) => Boolean(map.getLayer(lid)) && map.getLayoutProperty(lid, 'visibility') !== 'none');
+        if (buildingLayers.length > 0) {
+          const bHits = map.queryRenderedFeatures(ev.point, { layers: buildingLayers });
           const bId = bHits[0]?.properties?.['id'] as string | undefined;
-          const building = bId ? ALEX_REAL_BUILDINGS.find((b) => b.id === bId) : null;
+          const building = bId ? ALEX_BUILDING_BY_ID.get(bId) ?? null : null;
           if (building) {
             this.ngZone.run(() => this.selectEntity.emit({ kind: 'building', building }));
             return;
@@ -318,8 +330,12 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         }
       });
 
+      let lastHoverQueryMs = 0;
       map.on('mousemove', (ev) => {
         if (map.isMoving() || map.isZooming()) return;
+        const nowMs = performance.now();
+        if (nowMs - lastHoverQueryMs < 45) return;
+        lastHoverQueryMs = nowMs;
         if (this.isPickMode()) {
           map.getCanvas().style.cursor = 'crosshair';
           return;
@@ -336,17 +352,29 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
           );
           return;
         }
-        if (map.getLayer('alex-buildings-3d')) {
-          const bHits = map.queryRenderedFeatures(ev.point, { layers: ['alex-buildings-3d'] });
+        const buildingLayers = [
+          'alex-arch-landmarks-3d',
+          'alex-hero-buildings-3d',
+          'alex-residential-3d',
+          'alex-residential-2d',
+        ].filter((lid) => Boolean(map.getLayer(lid)) && map.getLayoutProperty(lid, 'visibility') !== 'none');
+        if (buildingLayers.length > 0) {
+          const bHits = map.queryRenderedFeatures(ev.point, { layers: buildingLayers });
           if (bHits.length > 0) {
             const bId = bHits[0]?.properties?.['id'] as string | undefined;
-            const b = bId ? ALEX_REAL_BUILDINGS.find((x) => x.id === bId) : null;
+            const b = bId ? ALEX_BUILDING_BY_ID.get(bId) ?? null : null;
             if (b) {
               map.getCanvas().style.cursor = 'pointer';
+              const roleIcon =
+                b.role === 'school' ? '🏫' :
+                b.role === 'medical' ? '🏥' :
+                b.role === 'civic' ? '🏛️' :
+                b.role === 'culture' ? '🎭' :
+                b.role === 'shop' ? '🏪' : '🏠';
               this.ngZone.run(() =>
                 this.hoverTip.emit({
-                  icon: '🏠',
-                  title: b.name || 'Здание OSM (3D)',
+                  icon: roleIcon,
+                  title: b.name || (b.source === 'ms-ml' ? 'Строение (спутник 2026)' : 'Здание OSM (3D)'),
                   subtitle: b.addr || `Площадь ~${b.area} м²`,
                   x: ev.originalEvent.clientX,
                   y: ev.originalEvent.clientY,
@@ -373,6 +401,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       showZones: this.showZones(),
       activeLayers: this.activeLayers(),
       activeBuildingId: this.activeBuildingId(),
+      buildingMode: this.buildingMode(),
       arcsGeoJson: buildVillageArcsGeoJson(this.arcs(), this.activePinId()),
     });
     this.map.setStyle(style);
@@ -392,13 +421,36 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       map.setPaintProperty('alex-zones-fill', 'fill-opacity', this.showZones() ? 0.18 : 0);
       map.setPaintProperty('alex-zones-line', 'line-width', this.showZones() ? 2 : 0);
     }
-    if (map.getLayer('alex-buildings-3d')) {
-      map.setPaintProperty('alex-buildings-3d', 'fill-extrusion-color', [
-        'case',
-        ['==', ['get', 'id'], this.activeBuildingId() ?? ''],
-        '#f59e0b',
-        ['get', 'color'],
-      ]);
+    const activeId = this.activeBuildingId() ?? '';
+    const mode = this.buildingMode();
+    const isDark = this.theme().isDark;
+    const colorExpr = ['case', ['==', ['get', 'id'], activeId], '#f59e0b', ['get', 'color']];
+
+    if (map.getLayer('alex-hero-buildings-3d')) {
+      map.setPaintProperty('alex-hero-buildings-3d', 'fill-extrusion-color', colorExpr);
+    }
+    if (map.getLayer('alex-residential-2d')) {
+      map.setLayoutProperty('alex-residential-2d', 'visibility', mode === 'all-3d' ? 'none' : 'visible');
+      map.setPaintProperty('alex-residential-2d', 'fill-color', colorExpr);
+      map.setPaintProperty(
+        'alex-residential-2d',
+        'fill-opacity',
+        mode === 'hero-only'
+          ? ['interpolate', ['linear'], ['zoom'], 13.8, 0, 14.8, isDark ? 0.24 : 0.2]
+          : ['interpolate', ['linear'], ['zoom'], 13.0, 0.16, 14.2, isDark ? 0.42 : 0.36, 15.1, 0.24, 15.5, 0],
+      );
+    }
+    if (map.getLayer('alex-residential-3d')) {
+      map.setLayoutProperty('alex-residential-3d', 'visibility', mode === 'hero-only' ? 'none' : 'visible');
+      map.setLayerZoomRange('alex-residential-3d', mode === 'all-3d' ? 12.2 : 14.9, 24);
+      map.setPaintProperty('alex-residential-3d', 'fill-extrusion-color', colorExpr);
+      map.setPaintProperty(
+        'alex-residential-3d',
+        'fill-extrusion-height',
+        mode === 'all-3d'
+          ? ['get', 'height']
+          : ['interpolate', ['linear'], ['zoom'], 14.9, 0, 15.75, ['get', 'height']],
+      );
     }
     const infSrc = map.getSource('alex-influence-src') as GeoJSONSource | undefined;
     infSrc?.setData(buildInfluenceAreasGeoJson(s, layers) as Parameters<GeoJSONSource['setData']>[0]);
@@ -408,11 +460,17 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
     runSrc?.setData(buildRunningRoutesGeoJson(s, layers) as Parameters<GeoJSONSource['setData']>[0]);
     const busSrc = map.getSource('alex-minibus-src') as GeoJSONSource | undefined;
     busSrc?.setData(buildMinibusRouteGeoJson(layers.has('minibus')) as Parameters<GeoJSONSource['setData']>[0]);
-    const bKey = `${s}:${this.theme().isDark}`;
+    const archSrc = map.getSource('alex-arch-landmarks-src') as GeoJSONSource | undefined;
+    archSrc?.setData(
+      buildArchitecturalLandmarksGeoJson(s, isDark, this.activeBuildingId()) as Parameters<GeoJSONSource['setData']>[0],
+    );
+    const bKey = `${s}:${isDark}`;
     if (this.lastBuildingsKey !== bKey) {
       this.lastBuildingsKey = bKey;
-      const bldSrc = map.getSource('alex-buildings-src') as GeoJSONSource | undefined;
-      bldSrc?.setData(buildBuildings3dGeoJson(s, this.theme().isDark) as Parameters<GeoJSONSource['setData']>[0]);
+      const heroSrc = map.getSource('alex-hero-buildings-src') as GeoJSONSource | undefined;
+      heroSrc?.setData(buildHeroBuildings3dGeoJson(s, isDark) as Parameters<GeoJSONSource['setData']>[0]);
+      const resSrc = map.getSource('alex-residential-src') as GeoJSONSource | undefined;
+      resSrc?.setData(buildResidentialBuildingsGeoJson(s, isDark) as Parameters<GeoJSONSource['setData']>[0]);
     }
     const arcSrc = map.getSource('alex-arcs-src') as GeoJSONSource | undefined;
     arcSrc?.setData(buildVillageArcsGeoJson(this.arcs(), this.activePinId()) as Parameters<GeoJSONSource['setData']>[0]);
@@ -444,12 +502,28 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
 
       let cachedCardAnchor: CalloutCardAnchor | null = null;
       let lastCardMeasureMs = 0;
+      let lastDrawMs = 0;
 
       const loop = (now: number): void => {
         this.fxRafId = requestAnimationFrame(loop);
+        // Zero CPU/GPU draw when tab is hidden
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (!this.map) return;
+
+        // Adaptive FPS: full 60 FPS during pan/zoom/weather/minibus, ~14 FPS when resting
+        const weatherCond = this.weather().condition;
+        const needsHighFps =
+          this.map.isMoving() ||
+          this.map.isZooming() ||
+          this.minibusReplayStartMs() !== null ||
+          weatherCond === 'rain' ||
+          weatherCond === 'snow' ||
+          weatherCond === 'storm';
+        if (!needsHighFps && now - lastDrawMs < 68) return;
+        lastDrawMs = now;
+
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
-        if (!this.map) return;
 
         const callout = this.selectedCallout();
         if (!callout) {

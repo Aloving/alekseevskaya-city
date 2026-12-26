@@ -42,6 +42,7 @@ import { CalloutTarget, resolveSelectedCalloutTarget } from './callout-leader-dr
 import { VillageBusPanelComponent } from './village-bus-panel.component';
 import { VillageDetailCardComponent } from './village-detail-card.component';
 import { GlobeVillageMaplibreComponent } from './village-maplibre.component';
+import { BuildingDisplayMode } from './village-maplibre-style';
 import {
   GlobeVillageViewportController,
   VillageHoverTip,
@@ -99,6 +100,7 @@ export class GlobeVillageViewComponent {
   readonly weatherPresets = WEATHER_PRESET_OPTIONS;
   readonly layerDefs = CITY_INFLUENCE_LAYERS;
   readonly placeCategoryTabs = PLACE_CATEGORY_TABS;
+  readonly minibusStop = ALEX_MINIBUS_STOP;
 
   readonly activeLayers = signal<ReadonlySet<InfluenceLayerId>>(new Set<InfluenceLayerId>(['events']));
   readonly showTraffic = signal(true);
@@ -106,6 +108,7 @@ export class GlobeVillageViewComponent {
   readonly railOpen = signal(true);
   readonly focusDetached = signal(false);
   readonly weatherOpen = signal(false);
+  readonly buildingMode = signal<BuildingDisplayMode>('auto-lod');
   readonly railTab = signal<'collections' | 'places'>('collections');
   readonly placeCategory = signal<PlaceListCategory>('all');
   readonly placeQuery = signal('');
@@ -258,6 +261,7 @@ export class GlobeVillageViewComponent {
             activeEntityId: this.activeEntityId(),
             selectedCallout: this.selectedCallout(),
             minibusReplayStartMs: this.minibusReplayStartMs(),
+            buildingMode: this.buildingMode(),
           };
         },
         onHoverTip: (tip) => this.ngZone.run(() => this.hoveredTip.set(tip)),
@@ -306,6 +310,35 @@ export class GlobeVillageViewComponent {
       else next.add(id);
       return next;
     });
+  }
+
+  cycleBuildingMode(): void {
+    const order: readonly BuildingDisplayMode[] = ['auto-lod', 'hero-only', 'all-3d'];
+    const cur = this.buildingMode();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    this.buildingMode.set(next);
+  }
+
+  buildingModeShort(): string {
+    switch (this.buildingMode()) {
+      case 'auto-lod':
+        return '2→3';
+      case 'hero-only':
+        return '🏛️';
+      case 'all-3d':
+        return '3D+';
+    }
+  }
+
+  buildingModeTitle(): string {
+    switch (this.buildingMode()) {
+      case 'auto-lod':
+        return 'Дома: Авто 2D→3D (обзор лёгкий 2D, при приближении — 3D). Нажмите для смены режима';
+      case 'hero-only':
+        return 'Дома: Только главные в 3D (максимальная лёгкость). Нажмите для смены режима';
+      case 'all-3d':
+        return 'Дома: Все 3 228 зданий в 3D сразу. Нажмите для смены режима';
+    }
   }
 
   selectWeatherPreset(id: WeatherPresetId): void {

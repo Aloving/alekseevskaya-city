@@ -177,8 +177,8 @@ export const ALEX_ZONES: readonly VillageZoneDef[] = [
 ];
 
 /**
- * Strictly OSM-verified non-building point landmarks (all 28 named buildings are rendered
- * and clickable directly via their real 1:1 extruded OSM polygons in ALEX_REAL_BUILDINGS!).
+ * Verified 2026 non-building point landmarks (all 43 named buildings are rendered
+ * and clickable directly via their real 1:1 extruded OSM + Microsoft 2026 polygons in ALEX_REAL_BUILDINGS!).
  */
 export const ALEX_LANDMARKS: readonly VillageLandmarkDef[] = [
   makeLandmark({
@@ -218,7 +218,43 @@ export const ALEX_LANDMARKS: readonly VillageLandmarkDef[] = [
     category: 'center',
     accentColor: '#b45309',
     minZoom: 1.8,
-    description: 'Памятник донским казакам в центре станицы Алексеевской.',
+    description: 'Скульптурный ансамбль «Вспомним, братцы, про былое» (открыт в 2006 г.) — памятник донским казакам в центре станицы.',
+  }),
+  makeLandmark({
+    id: 'monument-peter-1',
+    title: 'Памятник Петру I',
+    subtitle: 'Центральная площадь · ул. Ленина, 37',
+    emoji: '👑',
+    lat: 50.29086,
+    lon: 42.18518,
+    category: 'center',
+    accentColor: '#d97706',
+    minZoom: 1.6,
+    description: 'Бронзовый памятник молодому императору Петру I (открыт 30 сентября 2007 г.) на центральной площади станицы у Дома Культуры.',
+  }),
+  makeLandmark({
+    id: 'park-novikova',
+    title: 'Парк им. В. А. Новикова',
+    subtitle: 'Центральный парк и мемориал ВОВ',
+    emoji: '🌳',
+    lat: 50.29125,
+    lon: 42.18625,
+    category: 'center',
+    accentColor: '#16a34a',
+    minZoom: 1.4,
+    description: 'Центральный парк станицы Алексеевской с аллеями и братской могилой воинов Гражданской и Великой Отечественной войн.',
+  }),
+  makeLandmark({
+    id: 'central-fountain',
+    title: 'Фонтан на площади',
+    subtitle: 'Точная точка OSM · Центр станицы',
+    emoji: '⛲',
+    lat: 50.2909,
+    lon: 42.18472,
+    category: 'center',
+    accentColor: '#0ea5e9',
+    minZoom: 2.0,
+    description: 'Фонтан на центральной площади станицы рядом с администрацией и Домом Культуры.',
   }),
   makeLandmark({
     id: 'stadium',

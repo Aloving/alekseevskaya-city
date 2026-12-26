@@ -21,6 +21,10 @@ import {
 import { EvaluatedArchetypeState } from '../data/archetype-reactions';
 import { InfluenceLayerId } from '../data/archetypes-layers';
 import { SeasonId, getSeasonalMapVisuals } from '../data/village-seasons';
+import {
+  SCHOOL_BUILDING_ID,
+  drawSchoolArchitecturalAccent,
+} from './architectural-landmarks';
 import { GlobusArc as GlobeArcPair, GlobusPin as GlobePinItem, GlobusThemePalette as GlobeThemePalette } from '@lemon/globus-contracts';
 import {
   ExtrusionStyleContext,
@@ -35,6 +39,7 @@ import {
   getWeatherAtmosphereStyle,
 } from '@lemon/globus-core';
 import { VillageWeatherSnapshot } from '../weather/village-weather.service';
+import { BuildingDisplayMode, isHeroBuilding } from './village-maplibre-style';
 import {
   CalloutCardAnchor,
   CalloutTarget,
@@ -137,6 +142,7 @@ export interface VillageRenderState {
   minibusReplayStartMs: number | null;
   suppressActiveLabel?: boolean;
   isZooming?: boolean;
+  buildingMode: BuildingDisplayMode;
   pickHover: { sx: number; sy: number; lat: number; lon: number } | null;
 }
 
@@ -155,7 +161,7 @@ export interface VillageRenderResult {
   powerNodes: ProjectedPowerNode[];
 }
 
-/** Pre-sorted north-to-south once at module load so we never sort 393 buildings every frame! */
+/** Pre-sorted north-to-south once at module load (merged OSM + Microsoft 2026 ML buildings). */
 const SORTED_BUILDINGS: ReadonlyArray<{ readonly b: VillageRealBuilding; readonly idx: number }> = ALEX_REAL_BUILDINGS
   .map((b, idx) => ({ b, idx }))
   .sort((a, b) => b.b.cy - a.b.cy);
@@ -275,8 +281,8 @@ export class GlobeVillageRenderer {
       this.drawPillLabel,
     );
 
-    // 6. All 393 real OSM buildings in 2.5D + seasonal park/yard trees
-    const buildings = this.drawRealBuildingsAndTrees(ctx, proj, state, pal, bStyle, seasonal.isSnowy);
+    // 6. Merged OSM + Microsoft 2026 real buildings in 2.5D (with zoom-adaptive LOD) + seasonal park/yard trees
+    const buildings = this.drawRealBuildingsAndTrees(ctx, proj, state, pal, bStyle, seasonal.isSnowy, now);
 
     // 7. Watercolor paper grain (in watercolor mode only)
     if (!drewOsm) {
@@ -689,6 +695,7 @@ export class GlobeVillageRenderer {
     pal: WatercolorVillagePalette,
     bStyle: ExtrusionStyleContext,
     snowy: boolean,
+    now: number,
   ): ProjectedRealBuilding[] {
     const out: ProjectedRealBuilding[] = [];
     const labelQueue: Array<{ b: VillageRealBuilding; x: number; y: number; active: boolean }> = [];
@@ -704,8 +711,52 @@ export class GlobeVillageRenderer {
       }
     }
 
+    // Fast batched flat 2D pass for background residential buildings in 'auto-lod' (overview) or 'hero-only'
+    const extrudeResidential =
+      state.buildingMode === 'all-3d' ||
+      (state.buildingMode === 'auto-lod' && proj.zoom >= 1.65);
+
+    if (!extrudeResidential) {
+      ctx.save();
+      ctx.beginPath();
+      const flatMinArea = state.buildingMode === 'hero-only' ? 90 : proj.zoom < 1.0 ? 85 : 0;
+      for (let i = 0; i < SORTED_BUILDINGS.length; i++) {
+        const { b } = SORTED_BUILDINGS[i];
+        if (isHeroBuilding(b) || state.activeBuildingId === b.id || state.hoveredBuildingId === b.id) continue;
+        if (flatMinArea > 0 && b.area < flatMinArea) continue;
+        const center = projectVillageLonLat(proj, b.cx, b.cy);
+        if (center.x < -pad || center.x > state.width + pad || center.y < -pad || center.y > state.height + pad) {
+          continue;
+        }
+        const first = projectVillageLonLat(proj, b.ring[0][0], b.ring[0][1]);
+        ctx.moveTo(first.x, first.y);
+        for (let k = 1; k < b.ring.length; k++) {
+          const pt = projectVillageLonLat(proj, b.ring[k][0], b.ring[k][1]);
+          ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.closePath();
+      }
+      ctx.fillStyle = pal.isDark
+        ? state.buildingMode === 'hero-only'
+          ? 'rgba(110, 130, 155, 0.22)'
+          : 'rgba(115, 136, 162, 0.36)'
+        : snowy
+          ? 'rgba(186, 210, 232, 0.45)'
+          : state.buildingMode === 'hero-only'
+            ? 'rgba(184, 162, 134, 0.2)'
+            : 'rgba(184, 162, 134, 0.36)';
+      ctx.fill();
+      ctx.restore();
+    }
+
     for (let i = 0; i < SORTED_BUILDINGS.length; i++) {
       const { b, idx } = SORTED_BUILDINGS[i];
+      const active = state.activeBuildingId === b.id;
+      const hovered = state.hoveredBuildingId === b.id;
+      const hero = isHeroBuilding(b);
+      if (!extrudeResidential && !hero && !active && !hovered) {
+        continue;
+      }
       const center = projectVillageLonLat(proj, b.cx, b.cy);
       if (center.x < -pad || center.x > state.width + pad || center.y < -pad || center.y > state.height + pad) {
         continue;
@@ -714,8 +765,6 @@ export class GlobeVillageRenderer {
       for (let k = 0; k < b.ring.length; k++) {
         basePts[k] = projectVillageLonLat(proj, b.ring[k][0], b.ring[k][1]);
       }
-      const active = state.activeBuildingId === b.id;
-      const hovered = state.hoveredBuildingId === b.id;
       const rooftop = drawExtrudedBuilding25D(ctx, basePts, b, bStyle, { active, hovered, colorSeed: idx });
 
       let rcx = 0;
@@ -726,6 +775,17 @@ export class GlobeVillageRenderer {
       }
       rcx /= rooftop.length;
       rcy /= rooftop.length;
+      if (b.id === SCHOOL_BUILDING_ID && proj.zoom >= 0.95) {
+        drawSchoolArchitecturalAccent(
+          ctx,
+          rcx,
+          rcy,
+          Math.max(0.75, Math.min(1.4, proj.zoom * 0.55)),
+          now,
+          pal.isDark,
+          active || hovered,
+        );
+      }
       out.push({ building: b, rooftop, cx: rcx, cy: rcy });
 
       if (b.name) {
@@ -897,14 +957,13 @@ export class GlobeVillageRenderer {
       const pt = projectVillageLonLat(proj, st.lon, st.lat);
       const excited = st.mood === 'hot' || st.mood === 'alert';
       const y = pt.y - 14;
-      const r = active ? 15.5 : hovered ? 14.5 : excited ? 13.5 : 12;
+      const r = 12;
       out.push({ state: st, x: pt.x, y, radius: r + 5 });
 
       if (active || excited) {
-        const ringPulse = 4 + (0.5 + 0.5 * Math.sin(now * 0.003 + i)) * 5;
         ctx.beginPath();
-        ctx.arc(pt.x, y, r + ringPulse, 0, Math.PI * 2);
-        ctx.fillStyle = st.mood === 'alert' ? 'rgba(239, 68, 68, 0.24)' : `${arch.accentColor}30`;
+        ctx.arc(pt.x, y, r + 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = st.mood === 'alert' ? 'rgba(239, 68, 68, 0.22)' : `${arch.accentColor}26`;
         ctx.fill();
       }
 
@@ -928,8 +987,7 @@ export class GlobeVillageRenderer {
 
       if (active || hovered || excited || proj.zoom <= 1.75) {
         const pinName = arch.curatorName ?? arch.name;
-        const label = excited && !hovered ? `${pinName} · ${st.statusBadge}` : pinName;
-        this.drawPillLabel(ctx, label, pt.x, y - r - 9, pal, st.mood === 'alert' ? '#ef4444' : arch.accentColor, active || hovered || excited);
+        this.drawPillLabel(ctx, pinName, pt.x, y - r - 9, pal, st.mood === 'alert' ? '#ef4444' : arch.accentColor, active || hovered);
       }
     }
     ctx.restore();
@@ -951,7 +1009,7 @@ export class GlobeVillageRenderer {
       const active = state.activePinId === pin.id;
       const hovered = state.hoveredPinId === pin.id;
       const headY = base.y - 24;
-      const r = active ? 14 : hovered ? 13 : 11.5;
+      const r = 11.5;
       out.push({
         pin,
         x: base.x,
@@ -1025,8 +1083,9 @@ export class GlobeVillageRenderer {
     bold: boolean,
   ): void => {
     ctx.save();
-    const font = `${bold ? '800' : '700'} 10px system-ui, sans-serif`;
-    const w = measureCachedTextWidth(ctx, font, text) + 13;
+    const label = text.length > 22 ? `${text.slice(0, 21)}…` : text;
+    const font = '700 10px system-ui, sans-serif';
+    const w = measureCachedTextWidth(ctx, font, label) + 13;
     ctx.font = font;
     const h = 18;
     const rx = x - w * 0.5;
@@ -1036,12 +1095,12 @@ export class GlobeVillageRenderer {
     ctx.fillStyle = pal.pillBg;
     ctx.fill();
     ctx.strokeStyle = border;
-    ctx.lineWidth = bold ? 1.5 : 0.9;
+    ctx.lineWidth = bold ? 1.6 : 0.9;
     ctx.stroke();
     ctx.fillStyle = pal.pillInk;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y + 0.5);
+    ctx.fillText(label, x, y + 0.5);
     ctx.restore();
   };
 

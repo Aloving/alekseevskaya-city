@@ -85,37 +85,28 @@ export function drawCalloutLeaderLine(
   stageWidth: number,
   stageHeight: number,
   color: string,
-  now: number,
+  _now: number,
 ): void {
   const inBounds = anchorX >= 8 && anchorX <= card.left - 12 && anchorY >= 8 && anchorY <= stageHeight - 8;
-  const breath = 0.5 + 0.5 * Math.sin(now * 0.003);
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  const ringR = 15;
   if (inBounds) {
-    // Calm breathing anchor halo on the map
+    // Calm, steady focus ring around the selected marker (zero pulsing/expanding distortion)
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.22 + (1 - breath) * 0.42;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(anchorX, anchorY, 10 + breath * 8, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Steady center anchor dot
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = color;
-    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.72;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(anchorX, anchorY, 5.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(anchorX, anchorY, ringR, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Clamp origin if the user panned the selected object off-screen (subtle dashed cue)
-  const startX = Math.max(10, Math.min(card.left - 16, anchorX));
+  // Start the leader line cleanly from the right edge of the focus ring so it never covers the icon
+  const rawStartX = inBounds ? anchorX + ringR : anchorX;
+  const startX = Math.max(10, Math.min(card.left - 16, rawStartX));
   const startY = Math.max(10, Math.min(stageHeight - 10, anchorY));
   const targetX = card.left;
   const targetY = card.attachY;
@@ -142,9 +133,9 @@ export function drawCalloutLeaderLine(
   traceLine();
 
   // Primary colored atlas callout line
-  ctx.globalAlpha = inBounds ? 0.95 : 0.42;
+  ctx.globalAlpha = inBounds ? 0.92 : 0.42;
   ctx.strokeStyle = color;
-  ctx.lineWidth = nearlyStraight ? 2.1 : 1.8;
+  ctx.lineWidth = nearlyStraight ? 2.0 : 1.8;
   traceLine();
 
   // Crisp terminal attachment node on the detail card edge

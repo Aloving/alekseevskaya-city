@@ -112,10 +112,10 @@ export function drawAnimatedMinibusForeground(
   const exitPt = project(exitLonLat[0], exitLonLat[1]);
   drawPill('🛣️ Выезд из станицы →', exitPt.x, exitPt.y - 12, '#0284c7', false);
 
-  // 4. Policlinic boarding stop pin (05:45)
+  // 4. Policlinic boarding stop pin (steady radius)
   const stopPt = project(stop.lon, stop.lat);
   const stopActive = activeEntityId === stop.id || hoveredEntityId === stop.id;
-  const stopR = stopActive ? 14 : 11.5;
+  const stopR = 11.5;
 
   if (state.phase === 'boarding') {
     const ringT = (now * 0.0022) % 1;
@@ -142,7 +142,7 @@ export function drawAnimatedMinibusForeground(
   ctx.fillText('🚏', stopPt.x, stopPt.y + 0.5);
   ctx.restore();
 
-  drawPill('🚏 Поликлиника · 05:45', stopPt.x, stopPt.y + stopR + 11, stop.accentColor, stopActive);
+  drawPill('🚏 Поликлиника · Рейсы', stopPt.x, stopPt.y + stopR + 11, stop.accentColor, stopActive);
   hits.push({
     id: stop.id,
     stop,

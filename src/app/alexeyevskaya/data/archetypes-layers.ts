@@ -28,11 +28,11 @@ export interface InfluenceLayerDef {
 export const CITY_INFLUENCE_LAYERS: readonly InfluenceLayerDef[] = [
   { id: 'events', label: 'Сезонные события', shortLabel: 'События', icon: '🎉', accentColor: '#ec4899', activeByDefault: true },
   { id: 'shops', label: 'Магазины и часы', shortLabel: 'Магазины', icon: '🏪', accentColor: '#d97706', activeByDefault: true },
-  { id: 'minibus', label: 'Маршрутки · 05:45', shortLabel: 'Маршрутки', icon: '🚐', accentColor: '#0ea5e9', activeByDefault: true },
+  { id: 'minibus', label: 'Маршрутки и рейсы', shortLabel: 'Маршрутки', icon: '🚐', accentColor: '#0ea5e9', activeByDefault: true },
   { id: 'tech-repair', label: 'Компьютеры и Ремонт', shortLabel: 'ПК и Ремонт', icon: '💻', accentColor: '#6366f1', archetypeId: 'tech-master', activeByDefault: false },
   { id: 'running', label: 'Спорт и маршруты', shortLabel: 'Спорт', icon: '🏃', accentColor: '#f97316', archetypeId: 'runner', activeByDefault: false },
   { id: 'fishing', label: 'Рыбалка', shortLabel: 'Рыбалка', icon: '🎣', accentColor: '#0284c7', archetypeId: 'fisher', activeByDefault: true },
-  { id: 'power-grid', label: 'Электросети', shortLabel: 'Электросети', icon: '⚡', accentColor: '#eab308', archetypeId: 'electrician', activeByDefault: false },
+  { id: 'power-grid', label: 'Электрики и РЭС', shortLabel: 'Электрики', icon: '⚡', accentColor: '#eab308', archetypeId: 'electrician', activeByDefault: false },
   { id: 'mushrooms', label: 'Грибной лес', shortLabel: 'Грибы', icon: '🍄', accentColor: '#15803d', archetypeId: 'mushroomer', activeByDefault: false },
   { id: 'herbs', label: 'Точки трав и чая', shortLabel: 'Травы', icon: '🌿', accentColor: '#10b981', archetypeId: 'herbalist', activeByDefault: false },
   { id: 'gardens', label: 'Огороды', shortLabel: 'Огороды', icon: '🌱', accentColor: '#65a30d', archetypeId: 'gardener', activeByDefault: false },
@@ -152,11 +152,83 @@ export interface InfluenceAreaDef {
   readonly seasons: readonly SeasonId[];
 }
 
+export interface LocalElectricianContact {
+  readonly id: string;
+  readonly name: string;
+  readonly specialty: string;
+  readonly phone: string;
+  readonly hours: string;
+}
+
+export interface ElectricityServiceDirectory {
+  readonly officeName: string;
+  readonly officeAddress: string;
+  readonly officeHours: string;
+  readonly officePhone: string;
+  readonly emergencyPhone: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly note: string;
+  readonly localElectricians: readonly LocalElectricianContact[];
+}
+
+/** Practical local electricity directory: main RES building, hours, dispatch & local electricians. */
+export const ELECTRICITY_SERVICE_INFO: ElectricityServiceDirectory = {
+  officeName: 'Алексеевский РЭС · Главное здание',
+  officeAddress: 'ст. Алексеевская, ул. Красногвардейская (ориентир)',
+  officeHours: 'Пн–Пт 08:00–17:00 · обед 12:00–13:00 · Сб–Вс вых.',
+  officePhone: '8 (84446) 3-XX-XX · абонотдел (уточняется)',
+  emergencyPhone: '8 (84446) 3-XX-XX / 112 · диспетчерская 24/7',
+  lat: 50.29065,
+  lon: 42.18725,
+  note: 'Вместо схемы ЛЭП здесь собраны контакты: главное здание РЭС, время приёма, диспетчерская и местные мастера. Номера можно заменить на актуальные контакты станичников.',
+  localElectricians: [
+    {
+      id: 'el-master-1',
+      name: 'Местный электрик · Частные дома',
+      specialty: 'Проводка, щитки, розетки, замена автоматов',
+      phone: '+7 (900) 000-01-XX (заглушка)',
+      hours: '08:00–20:00',
+    },
+    {
+      id: 'el-master-2',
+      name: 'Мастер по подключению 220/380 В',
+      specialty: 'Счётчики, ввод в дом, стабилизаторы, заземление',
+      phone: '+7 (900) 000-02-XX (заглушка)',
+      hours: '09:00–19:00',
+    },
+    {
+      id: 'el-edds',
+      name: 'Аварийная служба / ЕДДС района',
+      specialty: 'Обрывы, отключения света по улице, шторм',
+      phone: '112 · круглосуточно',
+      hours: '24/7',
+    },
+  ],
+};
+
+/** Highlighted market area for the weekly Friday bazaar right beside Детский сад «Сказка». */
+export const FRIDAY_BAZAAR_ZONE = {
+  id: 'zone-friday-bazaar',
+  name: 'Пятничный базар · у д/с «Сказка»',
+  shortLabel: 'Пт · Базар',
+  accentColor: '#f59e0b',
+  center: { lat: 50.29185, lon: 42.18908 },
+  ring: [
+    [42.18874, 50.29154],
+    [42.18934, 50.29154],
+    [42.18934, 50.29218],
+    [42.18874, 50.29218],
+    [42.18874, 50.29154],
+  ] as readonly VillageLonLat[],
+} as const;
+
 export interface SeasonalEventDef {
   readonly id: string;
-  readonly season: SeasonId;
-  readonly kind: 'npc' | 'object' | 'beach';
+  readonly season: SeasonId | 'all';
+  readonly kind: 'npc' | 'object' | 'beach' | 'weekly';
   readonly title: string;
+  readonly shortLabel?: string;
   readonly subtitle: string;
   readonly emoji: string;
   readonly accentColor: string;
@@ -272,7 +344,7 @@ export const ALEX_THEMATIC_SPOTS: readonly ThematicSpotDef[] = [
     description: 'Тень деревьев в летний зной, лавочки для растяжки и освещённые дорожки для вечерней ходьбы.',
     photoUrl: 'places/sport-stadium.svg',
     services: ['Тень летом', 'Освещение вечером', 'Растяжка и заминка'],
-    tips: 'Рядом «Магнит» и «Покупочка» — удобно взять воду до или после тренировки.',
+    tips: 'Рядом «Магнит» и «Пятёрочка» — удобно взять воду до или после тренировки.',
   },
 ];
 
@@ -505,10 +577,10 @@ export const ALEX_RUNNING_ROUTES: readonly RunningRouteDef[] = [
   {
     id: 'route-tech-center',
     layer: 'tech-repair',
-    name: 'Маршрут «ПК, ремонт и запчасти» (пешком ~12 мин)',
-    badgeText: '💻 Тех-круг 1.1 км',
-    distanceKm: 1.1,
-    surface: 'Матрица → Домотехника → Почта/Ozon → Ремонт тел. → Fix Price',
+    name: 'Маршрут «ПК, ремонт и запчасти» (пешком ~9 мин)',
+    badgeText: '💻 Тех-круг 0.8 км',
+    distanceKm: 0.8,
+    surface: 'Матрица → Домотехника → Почта/Ozon → Ремонт тел.',
     accentColor: '#6366f1',
     seasons: ['spring', 'summer', 'autumn', 'winter'],
     pts: [
@@ -519,7 +591,6 @@ export const ALEX_RUNNING_ROUTES: readonly RunningRouteDef[] = [
       [42.18715, 50.29032],
       [42.18698, 50.28983], // Ремонт телефонов
       [42.18661, 50.29008], // Почта · Ozon
-      [42.18397, 50.28989], // Fix Price
       [42.18339, 50.29199],
     ],
   },
@@ -604,8 +675,23 @@ export const ALEX_INFLUENCE_AREAS: readonly InfluenceAreaDef[] = [
   },
 ];
 
-/** Temporary seasonal event NPCs & objects (Santa in winter, Beaches in summer, Fairs in spring/autumn). */
+/** Temporary seasonal + recurring weekly event NPCs & objects (Friday Bazaar, Santa, Beaches, Fairs). */
 export const ALEX_SEASONAL_EVENTS: readonly SeasonalEventDef[] = [
+  {
+    id: 'event-weekly-friday-bazaar',
+    season: 'all',
+    kind: 'weekly',
+    title: 'Пятница — базар у д/с «Сказка»',
+    shortLabel: 'Пт · Базар',
+    subtitle: 'Повторяющееся событие · рядом с д/с «Сказка»',
+    emoji: '🧺',
+    accentColor: '#f59e0b',
+    lat: 50.29185,
+    lon: 42.18908,
+    description: 'Местный станичный базар каждую пятницу рядом с детским садом «Сказка»: свежие домашние продукты, мёд, овощи, одежда, хозтовары и сезонная рассада.',
+    scheduleBadge: '🔁 Каждую пятницу · 07:00–13:00',
+    photoUrl: 'places/nature-event.svg',
+  },
   {
     id: 'event-winter-santa',
     season: 'winter',
@@ -749,7 +835,7 @@ export const ALEX_SEASONAL_EVENTS: readonly SeasonalEventDef[] = [
 ];
 
 export function getEventsForSeason(season: SeasonId): readonly SeasonalEventDef[] {
-  return ALEX_SEASONAL_EVENTS.filter((e) => e.season === season);
+  return ALEX_SEASONAL_EVENTS.filter((e) => e.season === season || e.season === 'all');
 }
 
 export function getHerbsForSeason(_season: SeasonId): readonly HerbSpotDef[] {
