@@ -100,9 +100,33 @@ export async function loadMaplibreBasemap(
   return { style: cloned, offlineFallback };
 }
 
+const PRUNED_BASEMAP_LAYER_PATTERNS = [
+  'building',
+  'aeroway',
+  'airport',
+  'tunnel_',
+  'rail',
+  'transit',
+  'motorway',
+  'one_way',
+  'shield',
+  'poi_',
+  'boundary_',
+  'natural_earth',
+  'landcover_ice',
+  'label_country',
+  'label_state',
+  'label_city_capital',
+] as const;
+
 function tuneSeasonalCartoStyle(style: StyleSpecification, themeId: GlobusThemeId, season: SeasonId): void {
   const isDark = themeId === 'night' || themeId === 'realistic';
-  const layers = style.layers ?? [];
+  // Drop ~75 unused layers (airports, subways, tunnels, US shields, POIs, duplicate OSM buildings) for >60% lighter WebGL
+  style.layers = (style.layers ?? []).filter((layer) => {
+    const id = layer.id.toLowerCase();
+    return !PRUNED_BASEMAP_LAYER_PATTERNS.some((pat) => id.includes(pat));
+  });
+  const layers = style.layers;
 
   const waterColor = isDark
     ? season === 'winter' ? '#2c5475' : '#144468'
@@ -126,9 +150,6 @@ function tuneSeasonalCartoStyle(style: StyleSpecification, themeId: GlobusThemeI
         paint['fill-color'] = waterColor;
       } else if (id.includes('park') || id.includes('wood') || id.includes('forest') || id.includes('landcover') || id.includes('grass')) {
         paint['fill-color'] = parkColor;
-      } else if (id.includes('building')) {
-        // Hide flat base CARTO building fills inside village so our 2.5D extruded buildings shine cleanly
-        paint['fill-opacity'] = 0.25;
       }
     }
   }
@@ -205,6 +226,11 @@ export function buildHeroBuildings3dGeoJson(season: SeasonId, isDark: boolean): 
     }),
   };
 }
+
+export const EMPTY_GEOJSON: GeoJSONSourceSpecification['data'] = {
+  type: 'FeatureCollection',
+  features: [],
+};
 
 export function buildResidentialBuildingsGeoJson(season: SeasonId, isDark: boolean): GeoJSONSourceSpecification['data'] {
   const palette = isDark
@@ -398,9 +424,10 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
     'alex-hero-buildings-src': { type: 'geojson', data: buildHeroBuildings3dGeoJson(opts.season, opts.isDark) },
     'alex-residential-src': {
       type: 'geojson',
-      data: buildResidentialBuildingsGeoJson(opts.season, opts.isDark),
-      tolerance: 0.55,
-      buffer: 64,
+      // Lazy-load 3,180 residential polygons ONLY when user switches to 2D->3D or All 3D
+      data: mode === 'hero-only' ? EMPTY_GEOJSON : buildResidentialBuildingsGeoJson(opts.season, opts.isDark),
+      tolerance: 0.6,
+      buffer: 32,
     },
     'alex-school-courtyard-src': { type: 'geojson', data: buildSchoolCourtyardGeoJson() },
     'alex-arch-landmarks-src': {
@@ -515,7 +542,7 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
       id: 'alex-residential-2d',
       type: 'fill',
       source: 'alex-residential-src',
-      minzoom: 13.0,
+      minzoom: 13.6,
       layout: {
         visibility: mode === 'all-3d' ? 'none' : 'visible',
       },
@@ -528,15 +555,15 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
         ],
         'fill-opacity':
           mode === 'hero-only'
-            ? ['interpolate', ['linear'], ['zoom'], 13.8, 0, 14.8, opts.isDark ? 0.24 : 0.2]
-            : ['interpolate', ['linear'], ['zoom'], 13.0, 0.16, 14.2, opts.isDark ? 0.42 : 0.36, 15.1, 0.24, 15.5, 0],
+            ? ['interpolate', ['linear'], ['zoom'], 14.2, 0, 15.2, opts.isDark ? 0.2 : 0.17]
+            : ['interpolate', ['linear'], ['zoom'], 13.6, 0.14, 14.6, opts.isDark ? 0.36 : 0.32, 15.4, 0.2, 15.8, 0],
       },
     },
     {
       id: 'alex-residential-3d',
       type: 'fill-extrusion',
       source: 'alex-residential-src',
-      minzoom: mode === 'all-3d' ? 12.2 : 14.9,
+      minzoom: mode === 'all-3d' ? 12.2 : 15.3,
       layout: {
         visibility: mode === 'hero-only' ? 'none' : 'visible',
       },
@@ -550,7 +577,7 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
         'fill-extrusion-height':
           mode === 'all-3d'
             ? ['get', 'height']
-            : ['interpolate', ['linear'], ['zoom'], 14.9, 0, 15.75, ['get', 'height']],
+            : ['interpolate', ['linear'], ['zoom'], 15.3, 0, 16.1, ['get', 'height']],
         'fill-extrusion-base': 0,
         'fill-extrusion-opacity': opts.isDark ? 0.78 : 0.84,
       },

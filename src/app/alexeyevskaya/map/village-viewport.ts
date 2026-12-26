@@ -22,7 +22,7 @@ import {
   CalloutTarget,
   resolveDetailCardAnchor,
 } from './callout-leader-draw';
-import { BuildingDisplayMode } from './village-maplibre-style';
+import { BuildingDisplayMode, isHeroBuilding } from './village-maplibre-style';
 import {
   GlobeVillageRenderer,
   VillageRenderResult,
@@ -61,6 +61,7 @@ export interface VillageViewportSnapshot {
   weather: VillageWeatherSnapshot;
   activeLayers: ReadonlySet<InfluenceLayerId>;
   showTraffic: boolean;
+  showWeatherFx: boolean;
   showZones: boolean;
   showArchetypes: boolean;
   showLandmarkLabels: boolean;
@@ -119,6 +120,9 @@ export class GlobeVillageViewportController {
   private targetPanY = 0;
   private lastFrameMs = 0;
   private lastDrawMs = 0;
+  private hoverIntentTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingHoverKey: string | null = null;
+  private emittedHoverKey: string | null = null;
 
   // Multi-touch & pointer tracking (adapted from alekseevskaya-fishing/src/ui/mapGestures.ts)
   private readonly pointers = new Map<number, { x: number; y: number }>();
@@ -178,6 +182,10 @@ export class GlobeVillageViewportController {
 
   destroy(): void {
     cancelAnimationFrame(this.rafId);
+    if (this.hoverIntentTimer) {
+      clearTimeout(this.hoverIntentTimer);
+      this.hoverIntentTimer = null;
+    }
     this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
@@ -245,7 +253,7 @@ export class GlobeVillageViewportController {
     this.height = Math.max(260, rect.height || window.innerHeight);
     this.canvasLeft = rect.left;
     this.canvasTop = rect.top;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
   };
@@ -427,7 +435,8 @@ export class GlobeVillageViewportController {
       return;
     }
     const hitB = this.findBuildingAt(sx, sy);
-    if (hitB) {
+    if (hitB && (isHeroBuilding(hitB) || this.zoom >= 2.0)) {
+      this.clearHover();
       this.callbacks.onSelectEntity({ kind: 'building', building: hitB });
       return;
     }
@@ -543,11 +552,12 @@ export class GlobeVillageViewportController {
       return;
     }
     const hitB = this.findBuildingAt(sx, sy);
-    if (hitB) {
+    // Hover reacts ONLY to hero/named buildings (never ~3,180 unnamed background houses) + 220ms hover-intent lag
+    if (hitB && isHeroBuilding(hitB)) {
       this.setHovered(null, null, null, hitB.id, null, null);
-      this.callbacks.onHoverTip({
+      this.scheduleHoverTip(`b:${hitB.id}`, {
         icon: hitB.role === 'school' ? '🏫' : hitB.role === 'medical' ? '🏥' : hitB.role === 'civic' ? '🏛️' : hitB.role === 'culture' ? '🎭' : hitB.role === 'shop' ? '🏪' : '🏠',
-        title: hitB.name || (hitB.source === 'ms-ml' ? 'Строение (спутник 2026)' : 'Здание OSM'),
+        title: hitB.name || 'Главное здание',
         subtitle: hitB.addr || `Площадь ~${hitB.area} м²`,
         x: clientX,
         y: clientY,
@@ -599,16 +609,15 @@ export class GlobeVillageViewportController {
       Math.abs(this.velX) >= 0.05 ||
       Math.abs(this.velY) >= 0.05;
     const weatherCond = snap.weather.condition;
-    const needsHighFps =
-      isMoving ||
-      snap.minibusReplayStartMs !== null ||
-      weatherCond === 'rain' ||
-      weatherCond === 'snow' ||
-      weatherCond === 'storm';
-
-    // Adaptive FPS: 60 FPS during motion/weather, ~14 FPS when resting to keep CPU/GPU cool
-    if (!needsHighFps && this.lastDrawMs > 0 && now - this.lastDrawMs < 68) {
-      return;
+    const isCameraActive = isMoving || snap.minibusReplayStartMs !== null;
+    if (!isCameraActive && this.lastDrawMs > 0) {
+      const hasPrecip =
+        snap.showWeatherFx &&
+        (weatherCond === 'drizzle' || weatherCond === 'rain' || weatherCond === 'snow' || weatherCond === 'storm');
+      const minInterval = hasPrecip ? 42 : snap.showTraffic ? 140 : 250;
+      if (now - this.lastDrawMs < minInterval) {
+        return;
+      }
     }
     this.lastDrawMs = now;
 
@@ -673,6 +682,7 @@ export class GlobeVillageViewportController {
       weather: snap.weather,
       activeLayers: snap.activeLayers,
       showTraffic: snap.showTraffic,
+      showWeatherFx: snap.showWeatherFx,
       showZones: snap.showZones,
       showArchetypes: snap.showArchetypes,
       showLandmarkLabels: snap.showLandmarkLabels,
@@ -781,8 +791,33 @@ export class GlobeVillageViewportController {
     this.hoveredEntityId = entityId;
   }
 
+  private scheduleHoverTip(key: string, tip: VillageHoverTip): void {
+    if (this.emittedHoverKey === key) {
+      this.callbacks.onHoverTip(tip);
+      return;
+    }
+    if (this.pendingHoverKey === key) return;
+    if (this.hoverIntentTimer) {
+      clearTimeout(this.hoverIntentTimer);
+      this.hoverIntentTimer = null;
+    }
+    this.pendingHoverKey = key;
+    this.hoverIntentTimer = setTimeout(() => {
+      this.hoverIntentTimer = null;
+      if (this.pendingHoverKey !== key) return;
+      this.emittedHoverKey = key;
+      this.callbacks.onHoverTip(tip);
+    }, 220);
+  }
+
   private clearHover(): void {
+    this.pendingHoverKey = null;
+    if (this.hoverIntentTimer) {
+      clearTimeout(this.hoverIntentTimer);
+      this.hoverIntentTimer = null;
+    }
     if (
+      this.emittedHoverKey !== null ||
       this.hoveredPinId ||
       this.hoveredArchetypeId ||
       this.hoveredLandmarkId ||
@@ -790,6 +825,7 @@ export class GlobeVillageViewportController {
       this.hoveredZoneId ||
       this.hoveredEntityId
     ) {
+      this.emittedHoverKey = null;
       this.setHovered(null, null, null, null, null, null);
       this.callbacks.onHoverTip(null);
     }

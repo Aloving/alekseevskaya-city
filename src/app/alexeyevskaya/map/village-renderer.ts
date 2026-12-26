@@ -118,6 +118,7 @@ export interface VillageRenderState {
   weather: VillageWeatherSnapshot;
   activeLayers: ReadonlySet<InfluenceLayerId>;
   showTraffic: boolean;
+  showWeatherFx: boolean;
   showZones: boolean;
   showArchetypes: boolean;
   showLandmarkLabels: boolean;
@@ -346,13 +347,18 @@ export class GlobeVillageRenderer {
       );
     }
 
-    // 10. Weather FX + seasonal particles (autumn leaves / spring blossoms)
-    if (seasonal.fallingLeaves && state.weather.condition !== 'snow') {
-      this.layersRenderer.renderSeasonalParticles(ctx, width, height, now, 'autumn-leaves');
-    } else if (seasonal.springBlossoms && state.weather.condition === 'clear') {
-      this.layersRenderer.renderSeasonalParticles(ctx, width, height, now, 'spring-petals');
+    // 10. Falling precipitation & seasonal particles (clouds/fog/sun are GPU-composited in CSS for silky 60 FPS)
+    if (state.showWeatherFx) {
+      const c = state.weather.condition;
+      if (seasonal.fallingLeaves && c !== 'snow') {
+        this.layersRenderer.renderSeasonalParticles(ctx, width, height, now, 'autumn-leaves');
+      } else if (seasonal.springBlossoms && c === 'clear') {
+        this.layersRenderer.renderSeasonalParticles(ctx, width, height, now, 'spring-petals');
+      }
+      if (c === 'drizzle' || c === 'rain' || c === 'snow' || c === 'storm') {
+        this.weatherFx.render(ctx, width, height, now, state.weather, pal.isDark);
+      }
     }
-    this.weatherFx.render(ctx, width, height, now, state.weather, pal.isDark);
 
     ctx.restore();
     return {

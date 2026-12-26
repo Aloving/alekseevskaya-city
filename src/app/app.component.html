@@ -75,21 +75,23 @@
 
   <!-- Main Stage -->
   <main class="city-stage">
-    <!-- Locked-region 3D Globe backdrop -->
-    <lemon-globus-view
-      [pins]="globeContextPins"
-      badgeText="🏡 Ст. Алексеевская · Глобус"
-      sidebarTitle="Местность"
-      [showToolbar]="false"
-      [showUnplacedTab]="false"
-      [showInspectAction]="false"
-      [initialSidebarOpen]="false"
-      [initialTheme]="themeId()"
-      [cameraConstraints]="lockedGlobeConstraints"
-      [paused]="scale() === 'village'"
-      (zoomChange)="onGlobeZoomChange($event)"
-      (selectPinChange)="onSelectGlobePin()"
-    />
+    <!-- Locked-region 3D Globe backdrop (mounted only when globe view is active to save full-screen GPU buffer) -->
+    @if (scale() === 'globe-context') {
+      <lemon-globus-view
+        [pins]="globeContextPins"
+        badgeText="🏡 Ст. Алексеевская · Глобус"
+        sidebarTitle="Местность"
+        [showToolbar]="false"
+        [showUnplacedTab]="false"
+        [showInspectAction]="false"
+        [initialSidebarOpen]="false"
+        [initialTheme]="themeId()"
+        [cameraConstraints]="lockedGlobeConstraints"
+        [paused]="false"
+        (zoomChange)="onGlobeZoomChange($event)"
+        (selectPinChange)="onSelectGlobePin()"
+      />
+    }
 
     <!-- Detailed Seasonal 2.5D Village Map -->
     @if (scale() === 'village') {

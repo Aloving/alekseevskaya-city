@@ -1,5 +1,7 @@
 node_modules/
 dist/
 .angular/
+.env
+server/src/seed-data.generated.mjs
 *.log
 .DS_Store

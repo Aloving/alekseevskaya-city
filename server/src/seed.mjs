@@ -1,13 +1,14 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { ensureSchema, getTableCounts, pool } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const DATA_DIR = path.join(ROOT_DIR, 'src/app/alexeyevskaya/data');
+const BUNDLED_DATA_FILE = path.join(__dirname, 'seed-data.generated.mjs');
 const require = createRequire(import.meta.url);
-const esbuild = require(path.join(ROOT_DIR, 'node_modules/esbuild/lib/main.js'));
 
 const ROLE_EMOJI = {
   civic: '🏛️',
@@ -49,6 +50,10 @@ function toUpperSeason(s) {
 }
 
 async function loadStaticVillageData() {
+  if (fs.existsSync(BUNDLED_DATA_FILE)) {
+    return import(pathToFileURL(BUNDLED_DATA_FILE).href);
+  }
+  const esbuild = require(path.join(ROOT_DIR, 'node_modules/esbuild/lib/main.js'));
   const entrySource = `
     export { ALEX_REAL_BUILDINGS } from ${JSON.stringify(path.join(DATA_DIR, 'alexeyevskaya-geometry.ts'))};
     export { ALEX_LANDMARKS, ALEX_ZONES } from ${JSON.stringify(path.join(DATA_DIR, 'alexeyevskaya-data.ts'))};

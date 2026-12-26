@@ -49,6 +49,7 @@ export interface HybridOverlaySnapshot {
   readonly weather: VillageWeatherSnapshot;
   readonly activeLayers: ReadonlySet<InfluenceLayerId>;
   readonly showTraffic: boolean;
+  readonly showWeatherFx: boolean;
   readonly showArchetypes: boolean;
   readonly showLandmarkLabels: boolean;
   readonly archetypeStates: readonly EvaluatedArchetypeState[];
@@ -577,13 +578,18 @@ export class VillageHybridOverlayRenderer {
 
     this.hitList = hits;
 
-    // 11. Seasonal particles & Weather FX
-    if (snap.season === 'autumn' && snap.weather.condition !== 'snow') {
-      this.renderSeasonalParticles(ctx, width, height, now, 'autumn');
-    } else if (snap.season === 'spring' && snap.weather.condition === 'clear') {
-      this.renderSeasonalParticles(ctx, width, height, now, 'spring');
+    // 11. Seasonal particles & falling precipitation FX (clouds/fog/sun are GPU-composited in CSS for 0% CPU cost)
+    if (snap.showWeatherFx) {
+      const c = snap.weather.condition;
+      if (snap.season === 'autumn' && c !== 'snow') {
+        this.renderSeasonalParticles(ctx, width, height, now, 'autumn');
+      } else if (snap.season === 'spring' && c === 'clear') {
+        this.renderSeasonalParticles(ctx, width, height, now, 'spring');
+      }
+      if (c === 'drizzle' || c === 'rain' || c === 'snow' || c === 'storm') {
+        this.weatherFx.render(ctx, width, height, now, snap.weather, snap.theme.isDark);
+      }
     }
-    this.weatherFx.render(ctx, width, height, now, snap.weather, snap.theme.isDark);
   }
 
   /** Hit-tests topmost rendered marker/NPC in screen coordinates relative to canvas. */

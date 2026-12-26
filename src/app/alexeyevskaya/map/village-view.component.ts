@@ -103,12 +103,15 @@ export class GlobeVillageViewComponent {
   readonly minibusStop = ALEX_MINIBUS_STOP;
 
   readonly activeLayers = signal<ReadonlySet<InfluenceLayerId>>(new Set<InfluenceLayerId>(['events']));
-  readonly showTraffic = signal(true);
+  readonly showTraffic = signal(false);
+  readonly showWeatherFx = signal(false);
   readonly showAllArchetypesOnMap = signal(false);
   readonly railOpen = signal(true);
   readonly focusDetached = signal(false);
   readonly weatherOpen = signal(false);
-  readonly buildingMode = signal<BuildingDisplayMode>('auto-lod');
+  readonly buildingMode = signal<BuildingDisplayMode>('hero-only');
+  readonly detailCardVisible = signal(true);
+  private detailRevealTimer: ReturnType<typeof setTimeout> | null = null;
   readonly railTab = signal<'collections' | 'places'>('collections');
   readonly placeCategory = signal<PlaceListCategory>('all');
   readonly placeQuery = signal('');
@@ -245,6 +248,7 @@ export class GlobeVillageViewComponent {
             weather: this.weather(),
             activeLayers: this.activeLayers(),
             showTraffic: this.showTraffic(),
+            showWeatherFx: this.showWeatherFx(),
             showZones: this.showZones(),
             showArchetypes: this.showArchetypes(),
             showLandmarkLabels: this.showLandmarkLabels(),
@@ -297,6 +301,10 @@ export class GlobeVillageViewComponent {
 
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
+      if (this.detailRevealTimer) {
+        clearTimeout(this.detailRevealTimer);
+        this.detailRevealTimer = null;
+      }
       stopPolling();
       this.viewport?.destroy();
       this.viewport = null;
@@ -313,7 +321,7 @@ export class GlobeVillageViewComponent {
   }
 
   cycleBuildingMode(): void {
-    const order: readonly BuildingDisplayMode[] = ['auto-lod', 'hero-only', 'all-3d'];
+    const order: readonly BuildingDisplayMode[] = ['hero-only', 'auto-lod', 'all-3d'];
     const cur = this.buildingMode();
     const next = order[(order.indexOf(cur) + 1) % order.length];
     this.buildingMode.set(next);
@@ -343,6 +351,9 @@ export class GlobeVillageViewComponent {
 
   selectWeatherPreset(id: WeatherPresetId): void {
     this.weatherService.setWeatherPreset(id);
+    if (id !== 'live') {
+      this.showWeatherFx.set(true);
+    }
   }
 
   refreshLiveWeather(): void {
@@ -472,8 +483,25 @@ export class GlobeVillageViewComponent {
   }
 
   handleSelectEntity(entity: VillageSelectedEntity): void {
+    if (this.detailRevealTimer) {
+      clearTimeout(this.detailRevealTimer);
+      this.detailRevealTimer = null;
+    }
+    const prevWasOpen = this.selectedEntity() !== null && this.detailCardVisible();
     this.selectedEntity.set(entity);
     this.focusDetached.set(false);
+    // Gentle ~170ms lag before mounting the popup card on building click so camera flyTo starts jitter-free
+    if (entity.kind === 'building' && !prevWasOpen) {
+      this.detailCardVisible.set(false);
+      this.detailRevealTimer = setTimeout(() => {
+        this.detailRevealTimer = null;
+        if (!this.destroyed && this.selectedEntity() !== null) {
+          this.detailCardVisible.set(true);
+        }
+      }, 170);
+    } else {
+      this.detailCardVisible.set(true);
+    }
     switch (entity.kind) {
       case 'archetype':
         this.flyToLatLon(entity.state.lat, entity.state.lon, 2.4, 15.3, true);
@@ -515,6 +543,11 @@ export class GlobeVillageViewComponent {
   }
 
   clearSelection(): void {
+    if (this.detailRevealTimer) {
+      clearTimeout(this.detailRevealTimer);
+      this.detailRevealTimer = null;
+    }
+    this.detailCardVisible.set(true);
     this.selectedEntity.set(null);
     this.focusDetached.set(false);
   }

@@ -1,0 +1,41 @@
+name: alekseevskaya-city
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: alekseevskaya-city-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-alex_city}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alex_city_beta_password}
+      POSTGRES_DB: ${POSTGRES_DB:-alekseevskaya_city_db}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5452}:5432"
+    volumes:
+      - alekseevskaya_city_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alex_city} -d ${POSTGRES_DB:-alekseevskaya_city_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: alekseevskaya-city:beta
+    container_name: alekseevskaya-city-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: 5020
+      AUTO_SEED: "1"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-alex_city}:${POSTGRES_PASSWORD:-alex_city_beta_password}@postgres:5432/${POSTGRES_DB:-alekseevskaya_city_db}?schema=public
+    ports:
+      - "127.0.0.1:${APP_PORT:-4296}:5020"
+
+volumes:
+  alekseevskaya_city_pgdata:

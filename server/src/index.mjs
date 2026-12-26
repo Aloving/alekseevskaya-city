@@ -1,9 +1,92 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { ensureSchema, getTableCounts, pool } from './db.mjs';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '../..');
 const PORT = Number(process.env.API_PORT || 5021);
 const HOST = process.env.API_HOST || '0.0.0.0';
+const STATIC_DIR = process.env.STATIC_DIR || path.join(ROOT_DIR, 'dist/alekseevskaya-city/browser');
+const HAS_STATIC_DIST = fs.existsSync(path.join(STATIC_DIR, 'index.html'));
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
+const staticCache = new Map();
+
+function serveStaticFile(req, res, pathname) {
+  if (!HAS_STATIC_DIST) return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+
+  const decoded = decodeURIComponent(pathname);
+  const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  let target = path.resolve(STATIC_DIR, rel);
+  if (!target.startsWith(path.resolve(STATIC_DIR))) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return true;
+  }
+  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+    // SPA fallback for client routes without file extensions
+    if (path.extname(rel)) {
+      res.writeHead(404);
+      res.end('Not found');
+      return true;
+    }
+    target = path.join(STATIC_DIR, 'index.html');
+  }
+
+  const ext = path.extname(target).toLowerCase();
+  const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  const isIndex = path.basename(target) === 'index.html';
+  const cacheControl = isIndex
+    ? 'no-cache, no-store, must-revalidate'
+    : 'public, max-age=31536000, immutable';
+
+  let entry = staticCache.get(target);
+  if (!entry) {
+    const raw = fs.readFileSync(target);
+    const gz = COMPRESSIBLE_EXTS.has(ext) && raw.length > 512 ? zlib.gzipSync(raw, { level: 6 }) : null;
+    entry = { raw, gz };
+    if (staticCache.size < 120) staticCache.set(target, entry);
+  }
+
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  const useGzip = Boolean(entry.gz) && acceptEnc.includes('gzip');
+  const body = useGzip ? entry.gz : entry.raw;
+
+  res.writeHead(200, {
+    'Content-Type': mime,
+    'Cache-Control': cacheControl,
+    'Content-Length': body.length,
+    ...(useGzip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+  } else {
+    res.end(body);
+  }
+  return true;
+}
 
 function sendJson(res, status, data) {
   const payload = JSON.stringify(data);
@@ -290,10 +373,36 @@ async function handleRequest(req, res) {
     return sendJson(res, 201, { item: inserted.rows[0] });
   }
 
+  if (!pathname.startsWith('/api/')) {
+    if (serveStaticFile(req, res, pathname)) return;
+  }
+
   return sendJson(res, 404, { error: 'Not found' });
 }
 
-await ensureSchema();
+async function initDatabaseWithRetry(maxAttempts = 12) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await ensureSchema();
+      if (process.env.AUTO_SEED === '1') {
+        const counts = await getTableCounts();
+        if (counts.places === 0) {
+          console.log('[alekseevskaya-city-api] Empty database detected — running initial seed...');
+          const { runSeed } = await import('./seed.mjs');
+          const res = await runSeed();
+          console.log(`[alekseevskaya-city-api] Auto-seed complete (${res.totalUpserts} upserts)`);
+        }
+      }
+      return;
+    } catch (err) {
+      if (attempt === maxAttempts) throw err;
+      console.warn(`[alekseevskaya-city-api] DB init attempt ${attempt}/${maxAttempts} failed, retrying in 2s...`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
+await initDatabaseWithRetry();
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
@@ -303,7 +412,10 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[alekseevskaya-city-api] listening on http://${HOST}:${PORT}`);
+  console.log(
+    `[alekseevskaya-city-api] listening on http://${HOST}:${PORT}` +
+      (HAS_STATIC_DIST ? ` (serving static UI from ${STATIC_DIR})` : ' (API-only mode)'),
+  );
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
