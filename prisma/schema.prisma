@@ -1,0 +1,462 @@
+// PostgreSQL data model for Stanitsa Alexeyevskaya (alekseevskaya-city).
+// Stores buildings, shops, opening hours, archetypes, seasonal windows, transit, routes, media, articles, and comments.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Season {
+  WINTER
+  SPRING
+  SUMMER
+  AUTUMN
+}
+
+enum SeasonPhase {
+  EARLY
+  MID
+  LATE
+}
+
+enum PlaceKind {
+  BUILDING
+  SHOP
+  LANDMARK
+  HERB_SPOT
+  FISHING_SPOT
+  THEMATIC_SPOT
+  POWER_NODE
+  TRANSIT_STOP
+  ZONE
+  INFLUENCE_AREA
+}
+
+enum BuildingRole {
+  RESIDENTIAL
+  CIVIC
+  CULTURE
+  SCHOOL
+  MEDICAL
+  SHOP
+  INDUSTRIAL
+}
+
+enum ExternalDataSource {
+  MANUAL
+  OSM
+  YANDEX
+  TWO_GIS
+  OPEN_METEO
+  TRANSIT_FEED
+  COMMUNITY
+}
+
+enum SeasonalWindowKind {
+  HARVEST
+  MUSHROOMS
+  FISHING
+  GARDEN
+  EVENT
+  THREAD_EVENT
+  WEATHER_ALERT
+}
+
+enum WindowStatusOverride {
+  AUTO
+  OPEN
+  CLOSED
+}
+
+enum TransitDirection {
+  OUTBOUND
+  INBOUND
+  LOOP
+}
+
+enum TransitDepartureStatus {
+  SCHEDULED
+  DELAYED
+  CANCELLED
+}
+
+enum MapRouteKind {
+  RUNNING
+  TECH_REPAIR
+  POWER_LINE
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CommentStatus {
+  PUBLISHED
+  HIDDEN
+  DELETED
+}
+
+enum BusMessageKind {
+  ALERT
+  MESSAGE
+  EVENT
+}
+
+enum BusMessageSource {
+  ORGANIZATION
+  WEATHER
+  ARCHETYPE
+  COMMUNITY
+  SCHEDULE
+}
+
+enum SyncJobStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+/// Unified registry of OSM buildings (all 393), shops, landmarks, fishing/herb/thematic spots, power nodes & zones.
+model Place {
+  id               String             @id
+  slug             String             @unique
+  osmId            String?            @unique @map("osm_id")
+  kind             PlaceKind
+  buildingRole     BuildingRole?      @map("building_role")
+  name             String
+  shortLabel       String?            @map("short_label")
+  address          String?
+  description      String?
+  emoji            String             @default("📍")
+  accentColor      String             @default("#0ea5e9") @map("accent_color")
+  photoUrl         String?            @map("photo_url")
+  lat              Float
+  lon              Float
+  footprintGeoJson Json?              @map("footprint_geojson")
+  levels           Float?
+  areaSqm          Int?               @map("area_sqm")
+  services         String[]           @default([])
+  tips             String?
+  archetypeIds     String[]           @default([]) @map("archetype_ids")
+  linkedLayers     String[]           @default([]) @map("linked_layers")
+  metadata         Json               @default("{}")
+  isFeaturedOnMap  Boolean            @default(false) @map("is_featured_on_map")
+  isActive         Boolean            @default(true) @map("is_active")
+  externalSource   ExternalDataSource @default(MANUAL) @map("external_source")
+  externalId       String?            @map("external_id")
+  lastSyncedAt     DateTime?          @map("last_synced_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  openingHours    PlaceOpeningHours[]
+  media           PlaceMedia[]
+  seasonalWindows SeasonalWindow[]
+  originRoutes    TransitRoute[]      @relation("RouteOriginPlace")
+  articles        Article[]
+  comments        Comment[]
+  busMessages     BusMessage[]
+
+  @@index([kind, isActive])
+  @@index([buildingRole])
+  @@index([isFeaturedOnMap])
+  @@index([externalSource, externalId])
+  @@map("places")
+}
+
+/// Time-varying opening hours for shops, clinics, civic institutions, and services.
+model PlaceOpeningHours {
+  id               String             @id
+  placeId          String             @map("place_id")
+  /// 0 = Sunday .. 6 = Saturday; null when is24h = true or date-range override applies to all days
+  dayOfWeek        Int?               @map("day_of_week")
+  openMinute       Int?               @map("open_minute")
+  closeMinute      Int?               @map("close_minute")
+  breakStartMinute Int?               @map("break_start_minute")
+  breakEndMinute   Int?               @map("break_end_minute")
+  isClosed         Boolean            @default(false) @map("is_closed")
+  is24h            Boolean            @default(false) @map("is_24h")
+  effectiveFrom    DateTime?          @map("effective_from")
+  effectiveUntil   DateTime?          @map("effective_until")
+  note             String?
+  source           ExternalDataSource @default(MANUAL)
+  verifiedAt       DateTime?          @map("verified_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@index([placeId, dayOfWeek])
+  @@index([effectiveFrom, effectiveUntil])
+  @@map("place_opening_hours")
+}
+
+/// Photo gallery items linked to places or archetype threads.
+model PlaceMedia {
+  id          String   @id
+  placeId     String?  @map("place_id")
+  archetypeId String?  @map("archetype_id")
+  url         String
+  caption     String
+  credit      String?
+  season      Season?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  place     Place?     @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  archetype Archetype? @relation(fields: [archetypeId], references: [id], onDelete: SetNull)
+
+  @@index([placeId])
+  @@index([archetypeId])
+  @@map("place_media")
+}
+
+/// Local archetypes & thematic modes (Грибник, Лесник, Травник, Рыбак, Спортсмен, etc.).
+model Archetype {
+  id                 String   @id
+  name               String
+  role               String
+  emoji              String
+  accentColor        String   @map("accent_color")
+  bio                String
+  activeHint         String?  @map("active_hint")
+  influenceLayer     String?  @map("influence_layer")
+  highlightLayers    String[] @default([]) @map("highlight_layers")
+  headline           String?
+  summary            String?
+  defaultLat         Float    @map("default_lat")
+  defaultLon         Float    @map("default_lon")
+  seasonalCoords     Json?    @map("seasonal_coords")
+  stealth            Boolean  @default(false)
+  showOnMapByDefault Boolean  @default(false) @map("show_on_map_by_default")
+  sortOrder          Int      @default(0) @map("sort_order")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  seasonalWindows SeasonalWindow[]
+  media           PlaceMedia[]
+  articles        Article[]
+  comments        Comment[]
+  busMessages     BusMessage[]
+
+  @@index([sortOrder])
+  @@map("archetypes")
+}
+
+/// Time-varying seasonal windows: herb harvests, mushroom outbreaks, garden calendar, fishing, village events.
+model SeasonalWindow {
+  id             String               @id
+  slug           String               @unique
+  kind           SeasonalWindowKind
+  title          String
+  shortLabel     String               @map("short_label")
+  description    String
+  emoji          String               @default("🌿")
+  accentColor    String               @default("#10b981") @map("accent_color")
+  archetypeId    String?              @map("archetype_id")
+  placeId        String?              @map("place_id")
+  seasons        Season[]             @default([])
+  months         Int[]                @default([])
+  seasonPhase    SeasonPhase?         @map("season_phase")
+  startDate      DateTime?            @map("start_date")
+  endDate        DateTime?            @map("end_date")
+  weatherRule    Json?                @map("weather_rule")
+  statusOverride WindowStatusOverride @default(AUTO) @map("status_override")
+  scheduleBadge  String?              @map("schedule_badge")
+  photoUrl       String?              @map("photo_url")
+  lat            Float?
+  lon            Float?
+  tips           String?
+  metadata       Json                 @default("{}")
+  isActive       Boolean              @default(true) @map("is_active")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  archetype Archetype? @relation(fields: [archetypeId], references: [id], onDelete: SetNull)
+  place     Place?     @relation(fields: [placeId], references: [id], onDelete: SetNull)
+
+  @@index([kind, isActive])
+  @@index([archetypeId])
+  @@index([placeId])
+  @@map("seasonal_windows")
+}
+
+/// Minibus & regional bus corridors (e.g. Маршрутка №105 Поликлиника → АЗС Лукойл → выезд).
+model TransitRoute {
+  id               String             @id
+  slug             String             @unique
+  routeNumber      String             @map("route_number")
+  name             String
+  direction        TransitDirection   @default(OUTBOUND)
+  originPlaceId    String?            @map("origin_place_id")
+  destinationLabel String             @map("destination_label")
+  dispatcherPhone  String?            @map("dispatcher_phone")
+  waypointsGeoJson Json               @map("waypoints_geojson")
+  checkpoints      Json               @default("[]")
+  accentColor      String             @default("#0ea5e9") @map("accent_color")
+  tips             String?
+  isActive         Boolean            @default(true) @map("is_active")
+  source           ExternalDataSource @default(MANUAL)
+  lastSyncedAt     DateTime?          @map("last_synced_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  originPlace Place?             @relation("RouteOriginPlace", fields: [originPlaceId], references: [id], onDelete: SetNull)
+  departures  TransitDeparture[]
+
+  @@index([routeNumber, isActive])
+  @@map("transit_routes")
+}
+
+/// Individual scheduled departures for a transit route.
+model TransitDeparture {
+  id               String                 @id
+  routeId          String                 @map("route_id")
+  boardingTimeMin  Int                    @map("boarding_time_min")
+  departureTimeMin Int                    @map("departure_time_min")
+  arrivalTimeMin   Int?                   @map("arrival_time_min")
+  daysOfWeek       Int[]                  @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
+  seasons          Season[]               @default([])
+  status           TransitDepartureStatus @default(SCHEDULED)
+  effectiveFrom    DateTime?              @map("effective_from")
+  effectiveUntil   DateTime?              @map("effective_until")
+  note             String?
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  route TransitRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@index([routeId, departureTimeMin])
+  @@map("transit_departures")
+}
+
+/// Thematic vector routes (jogging tracks, tech-repair walking loop, power lines).
+model MapRoute {
+  id           String       @id
+  kind         MapRouteKind
+  layer        String
+  name         String
+  badgeText    String?      @map("badge_text")
+  distanceKm   Float?       @map("distance_km")
+  surface      String?
+  voltageKv    Float?       @map("voltage_kv")
+  accentColor  String       @default("#f97316") @map("accent_color")
+  seasons      Season[]     @default([])
+  pointsGeoJson Json        @map("points_geojson")
+  isActive     Boolean      @default(true) @map("is_active")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  @@index([kind, layer])
+  @@map("map_routes")
+}
+
+/// Long-form field guides & articles by archetypes and residents.
+model Article {
+  id              String        @id
+  slug            String        @unique
+  archetypeId     String?       @map("archetype_id")
+  placeId         String?       @map("place_id")
+  title           String
+  subtitle        String?
+  excerpt         String
+  sections        Json          @default("[]")
+  contentMarkdown String?       @map("content_markdown")
+  coverUrl        String?       @map("cover_url")
+  icon            String        @default("📖")
+  readMinutes     Int           @default(3) @map("read_minutes")
+  authorName      String        @map("author_name")
+  authorRole      String?       @map("author_role")
+  seasons         Season[]      @default([])
+  tags            String[]      @default([])
+  status          ContentStatus @default(PUBLISHED)
+  publishedAt     DateTime?     @map("published_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  archetype Archetype? @relation(fields: [archetypeId], references: [id], onDelete: SetNull)
+  place     Place?     @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  comments  Comment[]
+
+  @@index([status, publishedAt])
+  @@index([archetypeId])
+  @@index([placeId])
+  @@map("articles")
+}
+
+/// Community comments & field reports attached to an archetype thread, a building/place, or an article.
+model Comment {
+  id          String        @id
+  threadKey   String        @map("thread_key")
+  archetypeId String?       @map("archetype_id")
+  placeId     String?       @map("place_id")
+  articleId   String?       @map("article_id")
+  placeLabel  String?       @map("place_label")
+  authorName  String        @map("author_name")
+  roleBadge   String        @default("Станичник") @map("role_badge")
+  avatar      String        @default("🌿")
+  body        String
+  likesCount  Int           @default(0) @map("likes_count")
+  status      CommentStatus @default(PUBLISHED)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  archetype Archetype? @relation(fields: [archetypeId], references: [id], onDelete: SetNull)
+  place     Place?     @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  article   Article?   @relation(fields: [articleId], references: [id], onDelete: SetNull)
+
+  @@index([threadKey, status, createdAt])
+  @@index([placeId])
+  @@index([archetypeId])
+  @@index([articleId])
+  @@map("comments")
+}
+
+/// Unified village signal bus: organization notices, weather alerts, archetype signals, and upcoming events.
+model BusMessage {
+  id          String           @id
+  kind        BusMessageKind   @default(MESSAGE)
+  isPinned    Boolean          @default(false) @map("is_pinned")
+  title       String
+  body        String
+  icon        String           @default("📢")
+  accentColor String           @default("#0ea5e9") @map("accent_color")
+  source      BusMessageSource @default(ORGANIZATION)
+  sourceLabel String           @map("source_label")
+  placeId     String?          @map("place_id")
+  archetypeId String?          @map("archetype_id")
+  seasons     Season[]         @default([])
+  dateLabel   String?          @map("date_label")
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  place     Place?     @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  archetype Archetype? @relation(fields: [archetypeId], references: [id], onDelete: SetNull)
+
+  @@index([kind, isPinned, createdAt])
+  @@index([placeId])
+  @@index([archetypeId])
+  @@map("bus_messages")
+}
+
+/// Audit log for external sync workers (OSM buildings, shop hours from Yandex/2GIS, transit, weather).
+model ExternalSyncJob {
+  id           String             @id
+  source       ExternalDataSource
+  entityType   String             @map("entity_type")
+  status       SyncJobStatus      @default(RUNNING)
+  itemsUpdated Int                @default(0) @map("items_updated")
+  errorMessage String?            @map("error_message")
+  metadata     Json               @default("{}")
+  startedAt    DateTime           @default(now()) @map("started_at")
+  finishedAt   DateTime?          @map("finished_at")
+
+  @@index([source, entityType, startedAt])
+  @@map("external_sync_jobs")
+}

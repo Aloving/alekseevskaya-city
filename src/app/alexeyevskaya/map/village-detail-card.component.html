@@ -1,0 +1,455 @@
+<aside
+  class="globe-panel city-detail-card"
+  [class.globe-panel--dark]="isDark()"
+  [style.borderColor]="borderColor()"
+  aria-label="Карточка выбранного объекта"
+>
+  @if (focusDetached()) {
+    <button
+      type="button"
+      class="city-recenter-banner"
+      (click)="recenterFocus.emit()"
+      title="Вернуть точку на прямую линию к сноске"
+    >
+      <span>🎯 Карта смещена — вернуть в фокус</span>
+    </button>
+  }
+  @switch (entity().kind) {
+    @case ('archetype') {
+      @let e = $any(entity());
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="globe-pin-popup__icon" [style.borderColor]="e.state.archetype.accentColor" aria-hidden="true">{{ e.state.archetype.emoji }}</span>
+          <div class="min-w-0">
+            <h3 class="truncate text-xs font-extrabold">{{ e.state.archetype.name }}</h3>
+            <p class="truncate text-[10px] opacity-70">{{ e.state.archetype.collectionSubtitle }}</p>
+          </div>
+        </div>
+        <button type="button" class="globe-icon-btn shrink-0" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-1.5 flex flex-wrap items-center gap-1">
+        <span class="globe-tag font-bold">{{ e.state.statusBadge }}</span>
+        @if (e.state.archetype.curatorName; as curator) {
+          <span class="city-curator-pill" [style.--curator-accent]="e.state.archetype.accentColor">
+            🧭 Ведёт: {{ curator }}
+          </span>
+        } @else {
+          <span class="city-curator-pill" [style.--curator-accent]="e.state.archetype.accentColor">
+            👥 Подборка жителей
+          </span>
+        }
+      </div>
+      <div class="city-curator-quote mt-1.5" [style.--curator-accent]="e.state.archetype.accentColor">
+        @if (e.state.archetype.curatorName; as curator) {
+          <p class="city-curator-quote__who">{{ curator }} · {{ e.state.archetype.role }}</p>
+          <p class="text-[11px] leading-snug">«{{ e.state.speech }}»</p>
+        } @else {
+          <p class="city-curator-quote__who">От жителей и мастеров станицы</p>
+          <p class="text-[11px] leading-snug">{{ e.state.speech }}</p>
+        }
+      </div>
+
+      @if (archetypeThread(); as thread) {
+        <app-village-thread-panel
+          [thread]="thread"
+          [accentColor]="e.state.archetype.accentColor"
+          (jumpToPlace)="jumpToThreadPlace.emit($event)"
+        />
+      }
+
+      @if (archetypeBundle(); as bundle) {
+        @if (bundle.sharedShops.length > 0) {
+          <div class="mt-2">
+            <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Общие точки станицы по теме</p>
+            <div class="mt-1 flex flex-wrap gap-1">
+              @for (it of bundle.sharedShops; track it.shop.id) {
+                <button type="button" class="city-mini-link" (click)="openShop(it.shop)">
+                  <span>{{ it.shop.icon }}</span>
+                  <span>{{ it.shop.shortLabel }}</span>
+                  <span class="city-status-dot" [style.background]="it.status.dotColor"></span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+        @if (bundle.extraSpots.length > 0) {
+          <div class="mt-2">
+            <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Дополнительные точки</p>
+            <div class="mt-1 flex flex-wrap gap-1">
+              @for (sp of bundle.extraSpots; track sp.id) {
+                <button type="button" class="city-mini-link" (click)="openThematicSpot(sp)">
+                  <span>{{ sp.emoji }}</span>
+                  <span>{{ sp.shortLabel }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+        @if (bundle.routes.length > 0) {
+          <div class="mt-2">
+            <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Маршруты</p>
+            <div class="mt-1 flex flex-col gap-1">
+              @for (rt of bundle.routes; track rt.id) {
+                <div class="rounded-lg bg-black/5 px-2 py-1 text-[10px] dark:bg-white/10">
+                  <span class="font-bold">{{ rt.badgeText }}</span> · {{ rt.name }}
+                </div>
+              }
+            </div>
+          </div>
+        }
+      }
+
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-black/10 pt-2 dark:border-white/10">
+        @if (e.state.archetype.influenceLayer; as layerId) {
+          <button
+            type="button"
+            class="globe-pill"
+            [class.is-active]="activeLayers().has(layerId)"
+            (click)="toggleLayer.emit(layerId)"
+          >
+            {{ activeLayers().has(layerId) ? '✅ Слой включён' : '🗺️ Показать на карте' }}
+          </button>
+        }
+        @if (canPost()) {
+          <button type="button" class="globe-pill is-accent" (click)="createNoteAt.emit({ lat: e.state.lat, lon: e.state.lon, event: $event })">📍 Заметка</button>
+        }
+      </div>
+    }
+
+    @case ('npc') {
+      @let e = $any(entity());
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="globe-pin-popup__icon" [style.borderColor]="e.npc.accentColor" aria-hidden="true">{{ e.npc.emoji }}</span>
+          <div class="min-w-0">
+            <h3 class="truncate text-xs font-extrabold">{{ e.npc.name }}</h3>
+            <p class="truncate text-[10px] opacity-70">{{ e.npc.role }}</p>
+          </div>
+        </div>
+        <button type="button" class="globe-icon-btn shrink-0" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-1.5 flex flex-wrap items-center gap-1">
+        <span class="globe-tag font-bold">🟢 В движении по станице</span>
+      </div>
+      <p class="mt-1.5 rounded-lg bg-black/5 px-2.5 py-1.5 text-[11px] leading-snug dark:bg-white/10">
+        {{ e.npc.statusLine }}
+      </p>
+      <p class="mt-1.5 text-[10.5px] opacity-80">🛣️ Маршрут: {{ e.npc.routeLabel }}</p>
+    }
+
+    @case ('shop') {
+      @let e = $any(entity());
+      <div class="city-card-photo-wrap">
+        <img [src]="e.shop.photoUrl" [alt]="e.shop.name" class="city-card-photo" loading="lazy" />
+        <span class="city-card-photo-badge" [style.borderColor]="e.status.dotColor">
+          <span class="city-status-dot" [style.background]="e.status.dotColor"></span>
+          {{ e.status.badge }}
+        </span>
+        <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="globe-pin-popup__icon" [style.borderColor]="e.status.dotColor" aria-hidden="true">{{ e.shop.icon }}</span>
+        <div class="min-w-0">
+          <h3 class="truncate text-xs font-extrabold">{{ e.shop.name }}</h3>
+          <p class="truncate text-[10px] opacity-70">📍 {{ e.shop.addr }}</p>
+        </div>
+      </div>
+      <div class="mt-1.5">
+        <span class="city-status-pill" [style.borderColor]="e.status.dotColor">
+          <span class="city-status-dot" [style.background]="e.status.dotColor"></span>
+          {{ e.status.detail }}
+        </span>
+      </div>
+      <p class="mt-1.5 text-[10.5px] font-semibold opacity-85">🕒 {{ e.shop.scheduleText }}</p>
+      <p class="mt-1 text-[11px] leading-snug opacity-90">{{ e.shop.note }}</p>
+      @if (e.shop.services.length > 0) {
+        <div class="mt-1.5 flex flex-wrap gap-1">
+          @for (srv of e.shop.services; track srv) {
+            <span class="globe-tag">{{ srv }}</span>
+          }
+        </div>
+      }
+      @if (e.shop.tips) {
+        <p class="mt-1.5 rounded-lg bg-black/5 px-2 py-1 text-[10px] leading-snug opacity-85 dark:bg-white/10">💡 {{ e.shop.tips }}</p>
+      }
+    }
+
+    @case ('thematic') {
+      @let e = $any(entity());
+      <div class="city-card-photo-wrap">
+        <img [src]="e.spot.photoUrl" [alt]="e.spot.title" class="city-card-photo" loading="lazy" />
+        <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="globe-pin-popup__icon" [style.borderColor]="e.spot.accentColor" aria-hidden="true">{{ e.spot.emoji }}</span>
+        <div class="min-w-0">
+          <h3 class="truncate text-xs font-extrabold">{{ e.spot.title }}</h3>
+          <p class="truncate text-[10px] opacity-70">{{ e.spot.subtitle }}</p>
+        </div>
+      </div>
+      <p class="mt-1.5 text-[10.5px] font-semibold opacity-85">🕒 {{ e.spot.hoursText }}</p>
+      <p class="mt-1 text-[11px] leading-snug opacity-90">{{ e.spot.description }}</p>
+      <div class="mt-1.5 flex flex-wrap gap-1">
+        @for (srv of e.spot.services; track srv) {
+          <span class="globe-tag">{{ srv }}</span>
+        }
+      </div>
+      <p class="mt-1.5 rounded-lg bg-black/5 px-2 py-1 text-[10px] leading-snug opacity-85 dark:bg-white/10">💡 {{ e.spot.tips }}</p>
+    }
+
+    @case ('fishing') {
+      @let e = $any(entity());
+      <div class="city-card-photo-wrap">
+        <img src="places/shop-fishing.svg" [alt]="e.spot.name" class="city-card-photo" loading="lazy" />
+        <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="globe-pin-popup__icon" [style.borderColor]="e.spot.accentColor" aria-hidden="true">{{ e.spot.emoji }}</span>
+        <div class="min-w-0">
+          <h3 class="truncate text-xs font-extrabold">{{ e.spot.name }}</h3>
+          <p class="truncate text-[10px] opacity-70">{{ e.spot.subtitle }}</p>
+        </div>
+      </div>
+      <div class="mt-1.5 flex flex-wrap gap-1">
+        <span class="globe-tag">{{ e.spot.mode === 'winter-ice' ? '🧊 Зимняя рыбалка' : '🌊 Открытая вода' }}</span>
+        <span class="globe-tag">📏 {{ e.spot.depthHint }}</span>
+      </div>
+      <p class="mt-1.5 text-[11px] leading-snug opacity-85">{{ e.spot.description }}</p>
+      <div class="mt-1.5 flex flex-wrap gap-1">
+        @for (f of e.spot.fish; track f) {
+          <span class="globe-tag">🐟 {{ f }}</span>
+        }
+      </div>
+      @if (e.spot.safetyNote) {
+        <p class="mt-1.5 rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-semibold">⚠️ {{ e.spot.safetyNote }}</p>
+      }
+    }
+
+    @case ('herb') {
+      @let e = $any(entity());
+      @if (activeHerbPhoto(); as photo) {
+        <div class="city-card-photo-wrap">
+          <img [src]="photo.url" [alt]="photo.caption" class="city-card-photo" loading="lazy" />
+          @if (herbWindowStatus(); as win) {
+            <span class="city-card-photo-badge" [style.borderColor]="win.accentColor">
+              {{ win.badge }}
+            </span>
+          }
+          @if (e.herb.gallery.length > 1) {
+            <div class="city-gallery-nav">
+              <button type="button" class="globe-icon-btn city-gallery-nav__btn" (click)="stepHerbGallery(-1, e.herb.gallery.length)" aria-label="Предыдущее фото">‹</button>
+              <span class="city-gallery-nav__count">{{ (herbGalleryIndex() % e.herb.gallery.length) + 1 }}/{{ e.herb.gallery.length }}</span>
+              <button type="button" class="globe-icon-btn city-gallery-nav__btn" (click)="stepHerbGallery(1, e.herb.gallery.length)" aria-label="Следующее фото">›</button>
+            </div>
+          }
+          <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="mt-1 text-[9.5px] opacity-65">📷 {{ photo.caption }}</p>
+      }
+      <div class="mt-1.5 flex items-center gap-2">
+        <span class="globe-pin-popup__icon" [style.borderColor]="e.herb.accentColor" aria-hidden="true">{{ e.herb.emoji }}</span>
+        <div class="min-w-0 flex-1">
+          <h3 class="truncate text-xs font-extrabold">{{ e.herb.name }}</h3>
+          <p class="truncate text-[10px] opacity-70">{{ e.herb.herb }}</p>
+        </div>
+      </div>
+
+      <!-- 12-month visual harvest window calendar -->
+      <div class="mt-2">
+        <div class="flex items-center justify-between text-[9.5px] font-bold opacity-75">
+          <span>🗓️ Окно сбора</span>
+          <span>{{ e.herb.windowShort }}</span>
+        </div>
+        <div class="city-month-strip mt-1" aria-label="Календарь окна сбора">
+          @for (m of monthsShort; track $index) {
+            <span
+              class="city-month-cell"
+              [class.is-open]="e.herb.months.includes($index + 1)"
+              [style.--month-accent]="e.herb.accentColor"
+            >
+              {{ m }}
+            </span>
+          }
+        </div>
+        <p class="mt-1 text-[10px] opacity-80">{{ e.herb.harvestWindow }}</p>
+      </div>
+
+      <p class="mt-1.5 text-[11px] leading-snug opacity-90">{{ e.herb.description }}</p>
+      @if (e.herb.tips) {
+        <p class="mt-1.5 rounded-lg bg-black/5 px-2 py-1 text-[10px] leading-snug opacity-85 dark:bg-white/10">💡 {{ e.herb.tips }}</p>
+      }
+      <div class="mt-2 flex items-center justify-between gap-1.5 border-t border-black/10 pt-2 dark:border-white/10">
+        <button type="button" class="globe-pill is-accent" (click)="openArchetypeById.emit('herbalist')">
+          🌿 Подборка «Травы и чай» · Травник
+        </button>
+      </div>
+    }
+
+    @case ('minibus') {
+      @let e = $any(entity());
+      <div class="city-card-photo-wrap">
+        <img [src]="e.stop.photoUrl" [alt]="e.stop.name" class="city-card-photo" loading="lazy" />
+        <span class="city-card-photo-badge" style="border-color: #0ea5e9">
+          🚐 {{ e.stop.routeNumber }}
+        </span>
+        <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="globe-pin-popup__icon" [style.borderColor]="e.stop.accentColor" aria-hidden="true">🚐</span>
+        <div class="min-w-0 flex-1">
+          <h3 class="truncate text-xs font-extrabold">{{ e.stop.name }}</h3>
+          <p class="truncate text-[10px] opacity-70">📍 {{ e.stop.addr }}</p>
+        </div>
+      </div>
+      <div class="mt-1.5 flex flex-wrap gap-1">
+        <span class="globe-tag font-bold">🕒 Посадка: {{ e.stop.boardingTime }}</span>
+        <span class="globe-tag font-bold">🚦 Выезд: {{ e.stop.departureTime }}</span>
+      </div>
+      <p class="mt-1.5 text-[10.5px] font-semibold opacity-85">📞 {{ e.stop.phonePlaceholder }}</p>
+      <p class="mt-1 text-[10.5px] leading-snug opacity-90">🛣️ {{ e.stop.destination }}</p>
+      <div class="mt-2 flex flex-col gap-1">
+        @for (cp of e.stop.checkpoints; track cp.time) {
+          <div class="flex items-start gap-2 rounded-lg bg-black/5 px-2 py-1 text-[10px] dark:bg-white/10">
+            <span class="font-mono font-extrabold text-sky-600 dark:text-sky-300">{{ cp.time }}</span>
+            <span class="leading-snug">{{ cp.label }}</span>
+          </div>
+        }
+      </div>
+      <p class="mt-1.5 text-[10px] leading-snug opacity-75">💡 {{ e.stop.tips }}</p>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-black/10 pt-2 dark:border-white/10">
+        <button type="button" class="globe-pill is-accent" (click)="replayMinibus.emit()">
+          ▶ Показать выезд в 06:00
+        </button>
+      </div>
+    }
+
+    @case ('event') {
+      @let e = $any(entity());
+      <div class="city-card-photo-wrap">
+        <img [src]="e.event.photoUrl" [alt]="e.event.title" class="city-card-photo" loading="lazy" />
+        <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="globe-pin-popup__icon" [style.borderColor]="e.event.accentColor" aria-hidden="true">{{ e.event.emoji }}</span>
+        <div class="min-w-0">
+          <h3 class="truncate text-xs font-extrabold">{{ e.event.title }}</h3>
+          <p class="truncate text-[10px] opacity-70">{{ e.event.subtitle }}</p>
+        </div>
+      </div>
+      <div class="mt-1.5"><span class="globe-tag font-bold">{{ e.event.scheduleBadge }}</span></div>
+      <p class="mt-1.5 text-[11px] leading-snug opacity-85">{{ e.event.description }}</p>
+      @if (isNewYearEvent()) {
+        <app-village-newyear-card />
+      }
+    }
+
+    @case ('power') {
+      @let e = $any(entity());
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="globe-pin-popup__icon" style="border-color: #eab308" aria-hidden="true">⚡</span>
+          <div class="min-w-0">
+            <h3 class="truncate text-xs font-extrabold">{{ e.node.name }}</h3>
+            <p class="truncate text-[10px] opacity-70">{{ e.node.sector }}</p>
+          </div>
+        </div>
+        <button type="button" class="globe-icon-btn shrink-0" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="mt-1.5 text-[11px] leading-snug opacity-85">{{ e.node.note }}</p>
+    }
+
+    @case ('building') {
+      @let e = $any(entity());
+      @if (linkedBuildingShop(); as linked) {
+        <div class="city-card-photo-wrap">
+          <img [src]="linked.shop.photoUrl" [alt]="linked.shop.name" class="city-card-photo" loading="lazy" />
+          <span class="city-card-photo-badge" [style.borderColor]="linked.status.dotColor">
+            <span class="city-status-dot" [style.background]="linked.status.dotColor"></span>
+            {{ linked.status.badge }}
+          </span>
+          <button type="button" class="globe-icon-btn city-card-photo-close" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="mt-2 flex items-center gap-2">
+          <span class="globe-pin-popup__icon" [style.borderColor]="linked.status.dotColor" aria-hidden="true">{{ linked.shop.icon }}</span>
+          <div class="min-w-0">
+            <h3 class="truncate text-xs font-extrabold">{{ linked.shop.name }}</h3>
+            <p class="truncate text-[10px] opacity-70">📍 {{ linked.shop.addr }}</p>
+          </div>
+        </div>
+        <p class="mt-1.5 text-[10.5px] font-semibold opacity-85">🕒 {{ linked.shop.scheduleText }}</p>
+        <p class="mt-1 text-[11px] leading-snug opacity-90">{{ linked.shop.note }}</p>
+        <div class="mt-1.5 flex flex-wrap gap-1">
+          @for (srv of linked.shop.services; track srv) {
+            <span class="globe-tag">{{ srv }}</span>
+          }
+        </div>
+        <p class="mt-1.5 rounded-lg bg-black/5 px-2 py-1 text-[10px] leading-snug opacity-85 dark:bg-white/10">💡 {{ linked.shop.tips }}</p>
+      } @else {
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="globe-pin-popup__icon" [style.borderColor]="roleMeta(e.building.role).color" aria-hidden="true">{{ roleMeta(e.building.role).icon }}</span>
+            <div class="min-w-0">
+              <h3 class="truncate text-xs font-extrabold">{{ e.building.name || roleMeta(e.building.role).label }}</h3>
+              <p class="truncate text-[10px] opacity-70">{{ e.building.addr || roleMeta(e.building.role).label }}</p>
+            </div>
+          </div>
+          <button type="button" class="globe-icon-btn shrink-0" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-1 text-[10px] font-semibold">
+          <span class="globe-tag">📐 ~{{ e.building.area }} м²</span>
+          <span class="globe-tag">🗺️ Реальный контур OSM</span>
+        </div>
+        <p class="mt-1.5 font-mono text-[10px] opacity-65">{{ coords(e.building.cy, e.building.cx) }}</p>
+      }
+    }
+
+    @case ('landmark') {
+      @let e = $any(entity());
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="globe-pin-popup__icon" [style.borderColor]="e.landmark.accentColor" aria-hidden="true">{{ e.landmark.emoji }}</span>
+          <div class="min-w-0">
+            <h3 class="truncate text-xs font-extrabold">{{ e.landmark.title }}</h3>
+            <p class="truncate text-[10px] opacity-70">{{ e.landmark.subtitle }}</p>
+          </div>
+        </div>
+        <button type="button" class="globe-icon-btn shrink-0" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="mt-1.5 text-[11px] leading-snug opacity-85">{{ e.landmark.description }}</p>
+      <p class="mt-1.5 font-mono text-[10px] opacity-65">{{ coords(e.landmark.lat, e.landmark.lon) }}</p>
+    }
+
+    @case ('zone') {
+      @let e = $any(entity());
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="globe-pin-popup__icon" [style.borderColor]="e.zone.accentColor" aria-hidden="true">{{ e.zone.emoji }}</span>
+          <div class="min-w-0">
+            <h3 class="truncate text-xs font-extrabold">{{ e.zone.name }}</h3>
+            <p class="truncate text-[10px] opacity-70">{{ e.zone.subtitle }}</p>
+          </div>
+        </div>
+        <button type="button" class="globe-icon-btn shrink-0" (click)="closed.emit()" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="mt-1.5 text-[11px] leading-snug opacity-85">{{ e.zone.description }}</p>
+    }
+  }
+  @if (linkedBusItems().length > 0) {
+    <div class="mt-2 border-t border-black/10 pt-2 dark:border-white/10">
+      <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">📡 Объявления в Главной шине</p>
+      <div class="mt-1 flex flex-col gap-1">
+        @for (msg of linkedBusItems(); track msg.id) {
+          <div class="rounded-lg bg-black/5 px-2 py-1 text-[10px] leading-snug dark:bg-white/10">
+            <div class="flex items-center justify-between gap-1 font-extrabold">
+              <span class="truncate">{{ msg.icon }} {{ msg.title }}</span>
+              @if (msg.dateLabel) {
+                <span class="shrink-0 text-[9px] opacity-65">{{ msg.dateLabel }}</span>
+              }
+            </div>
+            <p class="mt-0.5 opacity-85">{{ msg.body }}</p>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</aside>

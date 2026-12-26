@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" role="img" aria-label="Сезонные события и природа станицы">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c7d2fe"/><stop offset="100%" stop-color="#fde68a"/></linearGradient>
+  </defs>
+  <rect width="640" height="280" fill="url(#sky)"/>
+  <circle cx="520" cy="64" r="34" fill="#fef08a"/>
+  <path d="M0 190 Q160 150 320 185 T640 175 L640 280 L0 280 Z" fill="#86efac"/>
+  <polygon points="140,210 175,112 210,210" fill="#15803d"/>
+  <polygon points="200,216 242,96 284,216" fill="#166534"/>
+  <polygon points="440,210 475,124 510,210" fill="#15803d"/>
+  <text x="320" y="256" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="800" fill="#14532d">СТАНИЦА АЛЕКСЕЕВСКАЯ · ПРИРОДА И СОБЫТИЯ</text>
+</svg>

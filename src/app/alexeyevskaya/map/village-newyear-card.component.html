@@ -1,0 +1,93 @@
+<div class="city-ny-card mt-2">
+  <div class="city-thread-tabs city-thread-tabs--tri" role="tablist" aria-label="Новогодний ивент">
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'gift'" (click)="activeTab.set('gift')">
+      🎁 Подарок
+    </button>
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'articles'" (click)="activeTab.set('articles')">
+      🥗 Статьи
+    </button>
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'schedule'" (click)="activeTab.set('schedule')">
+      🗓️ Программа
+    </button>
+  </div>
+
+  @if (activeTab() === 'gift') {
+    <div class="mt-2 space-y-2">
+      @if (currentGift(); as gift) {
+        <div class="city-ny-gift-box">
+          <div class="flex items-center gap-1.5 text-xs font-extrabold">
+            <span class="text-base" aria-hidden="true">{{ gift.icon }}</span>
+            <span>{{ gift.title }}</span>
+          </div>
+          <p class="mt-1 text-[11px] leading-snug opacity-90">{{ gift.wish }}</p>
+        </div>
+      }
+      <button type="button" class="globe-pill is-accent w-full justify-center" (click)="openNextGift()">
+        {{ currentGift() ? '🎁 Ещё одно пожелание' : '🎁 Открыть подарок от Деда Мороза' }}
+      </button>
+
+      <form class="space-y-1 border-t border-black/10 pt-2 dark:border-white/10" (submit)="sendNewYearGreeting($event)">
+        <p class="text-[10px] font-extrabold opacity-80">🎄 Поздравить всю станицу (улетит в Главную шину):</p>
+        <input
+          type="text"
+          class="city-input w-full"
+          placeholder="Ваше имя (напр. Семья Ивановых)"
+          [value]="authorDraft()"
+          (input)="authorDraft.set($any($event.target).value)"
+          maxlength="36"
+        />
+        <div class="flex gap-1">
+          <input
+            type="text"
+            class="city-input flex-1"
+            placeholder="С Новым годом, станица Алексеевская!…"
+            [value]="wishDraft()"
+            (input)="wishDraft.set($any($event.target).value)"
+            maxlength="200"
+          />
+          <button type="submit" class="globe-pill is-accent shrink-0" [disabled]="!wishDraft().trim()">
+            🎉
+          </button>
+        </div>
+        @if (sentBanner()) {
+          <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+            ✨ Поздравление опубликовано в Главной шине станицы!
+          </p>
+        }
+      </form>
+    </div>
+  } @else if (activeTab() === 'articles') {
+    @if (activeArticle(); as art) {
+      <article class="mt-2">
+        <button type="button" class="city-mini-link" (click)="activeArticleId.set(null)">← К праздничным статьям</button>
+        <h4 class="mt-1.5 text-xs font-extrabold leading-snug">{{ art.icon }} {{ art.title }}</h4>
+        <p class="text-[9.5px] opacity-65">{{ art.subtitle }} · ~{{ art.readMinutes }} мин</p>
+        @for (sec of art.sections; track sec.heading) {
+          <div class="mt-1.5">
+            <h5 class="text-[10.5px] font-extrabold">{{ sec.heading }}</h5>
+            <p class="mt-0.5 text-[10.5px] leading-snug opacity-90">{{ sec.body }}</p>
+          </div>
+        }
+      </article>
+    } @else {
+      <div class="mt-2 flex flex-col gap-1.5">
+        @for (art of articles(); track art.id) {
+          <button type="button" class="city-article-card" (click)="activeArticleId.set(art.id)">
+            <div class="text-left text-[11px] font-extrabold leading-snug">{{ art.icon }} {{ art.title }}</div>
+            <p class="mt-0.5 text-left text-[10px] leading-snug opacity-80">{{ art.excerpt }}</p>
+            <span class="mt-1 block text-left text-[9.5px] font-bold opacity-65">Читать (~{{ art.readMinutes }} мин) →</span>
+          </button>
+        }
+      </div>
+    }
+  } @else {
+    <div class="mt-2 flex flex-col gap-1">
+      @for (row of schedule; track row.time) {
+        <div class="flex items-start gap-2 rounded-lg bg-black/5 px-2 py-1.5 text-[10px] dark:bg-white/10">
+          <span class="shrink-0 font-mono font-extrabold text-emerald-600 dark:text-emerald-300">{{ row.time }}</span>
+          <span class="leading-snug">{{ row.label }}</span>
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <defs>
+    <linearGradient id="skyT" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="60%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+    <linearGradient id="hillT" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a3e635"/>
+      <stop offset="100%" stop-color="#4d7c0f"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="200" fill="url(#skyT)"/>
+  <circle cx="330" cy="44" r="22" fill="#facc15"/>
+  <path d="M0 125 Q120 96 250 118 T400 105 L400 200 L0 200 Z" fill="#d9f99d"/>
+  <path d="M0 144 Q140 116 280 138 T400 130 L400 200 L0 200 Z" fill="url(#hillT)"/>
+  <!-- Wild thyme (чёбр) cushions -->
+  <g fill="#166534">
+    <ellipse cx="115" cy="158" rx="44" ry="18"/>
+    <ellipse cx="220" cy="166" rx="54" ry="20"/>
+    <ellipse cx="322" cy="154" rx="42" ry="16"/>
+  </g>
+  <g fill="#c084fc">
+    <circle cx="96" cy="150" r="4"/><circle cx="112" cy="144" r="4.5"/><circle cx="128" cy="149" r="4"/><circle cx="142" cy="154" r="3.5"/>
+    <circle cx="192" cy="158" r="4.5"/><circle cx="212" cy="150" r="5"/><circle cx="232" cy="153" r="4.5"/><circle cx="250" cy="160" r="4"/>
+    <circle cx="304" cy="146" r="4"/><circle cx="322" cy="142" r="4.5"/><circle cx="340" cy="148" r="4"/>
+  </g>
+  <g fill="#e879f9">
+    <circle cx="105" cy="155" r="2.8"/><circle cx="222" cy="158" r="3"/><circle cx="314" cy="151" r="2.8"/>
+  </g>
+  <rect x="14" y="14" width="188" height="26" rx="13" fill="#ffffff" opacity="0.88"/>
+  <text x="26" y="31" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#14532d">🌿 Степной чёбр (чабрец)</text>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <defs>
+    <linearGradient id="bgF" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bbf7d0"/>
+      <stop offset="55%" stop-color="#86efac"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="200" fill="url(#bgF)"/>
+  <!-- Pine trunks & canopy -->
+  <g fill="#78350f">
+    <rect x="52" y="88" width="14" height="80"/>
+    <rect x="164" y="74" width="16" height="90"/>
+    <rect x="304" y="84" width="15" height="82"/>
+  </g>
+  <g fill="#166534">
+    <polygon points="20,108 59,28 98,108"/>
+    <polygon points="122,100 172,18 222,100"/>
+    <polygon points="266,106 312,24 358,106"/>
+  </g>
+  <path d="M0 154 Q150 138 280 152 T400 146 L400 200 L0 200 Z" fill="#15803d"/>
+  <!-- Mushrooms -->
+  <g>
+    <rect x="112" y="156" width="10" height="22" rx="4" fill="#fef3c7"/>
+    <path d="M98 158 Q117 132 136 158 Z" fill="#b45309"/>
+    <rect x="234" y="150" width="12" height="26" rx="5" fill="#fef3c7"/>
+    <path d="M216 153 Q240 122 264 153 Z" fill="#c2410c"/>
+    <rect x="270" y="162" width="8" height="16" rx="3" fill="#fef3c7"/>
+    <path d="M260 163 Q274 146 288 163 Z" fill="#d97706"/>
+  </g>
+  <rect x="14" y="14" width="176" height="26" rx="13" fill="#ffffff" opacity="0.9"/>
+  <text x="26" y="31" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#14532d">🌲 Сосновый бор · Грибы</text>
+</svg>

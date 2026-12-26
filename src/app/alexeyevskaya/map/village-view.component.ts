@@ -3,40 +3,65 @@ import {
   computed, effect, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import {
-  ALEX_ARCHETYPES, VillageArchetypeDef, VillageDistrictDef, VillageLandmarkDef, VillageZoneDef,
+  VillageDistrictDef,
 } from '../data/alexeyevskaya-data';
-import { BuildingRole, VillageRealBuilding } from '../data/alexeyevskaya-geometry';
+import {
+  ALEX_CITY_ARCHETYPES,
+  EvaluatedArchetypeState,
+  evaluateArchetypeState,
+} from '../data/archetype-reactions';
+import { ARCHETYPE_THREADS } from '../data/archetype-threads.data';
+import {
+  ALEX_HERB_SPOTS,
+  ALEX_INFLUENCE_AREAS,
+  ALEX_SEASONAL_EVENTS,
+  CITY_INFLUENCE_LAYERS,
+  InfluenceLayerId,
+  getEventsForSeason,
+} from '../data/archetypes-layers';
+import { getFishingSpotsForSeason } from '../data/fishing-spots';
+import { ALEX_MINIBUS_STOP } from '../data/minibus-schedule';
+import { ALEX_SHOPS, evaluateShopStatus } from '../data/shops-catalog';
+import { CityApiService } from '../data/city-api.service';
+import { VillageBusItem, VillageBusService } from '../data/village-bus.service';
+import {
+  PLACE_CATEGORY_TABS,
+  PlaceListCategory,
+  VillagePlaceEntry,
+  buildVillagePlacesCatalog,
+  filterVillagePlaces,
+} from '../data/village-places.catalog';
+import { SeasonId, SeasonPhase } from '../data/village-seasons';
 import {
   GlobusArc as GlobeArcPair,
   GlobusPin as GlobePinItem,
   GlobusThemePalette as GlobeThemePalette,
-  formatGeoCoords,
 } from '@lemon/globus-contracts';
 import { GlobePinAnchorPos } from '@lemon/globus-core';
+import { CalloutTarget, resolveSelectedCalloutTarget } from './callout-leader-draw';
+import { VillageBusPanelComponent } from './village-bus-panel.component';
+import { VillageDetailCardComponent } from './village-detail-card.component';
 import { GlobeVillageMaplibreComponent } from './village-maplibre.component';
-import { GlobeVillageViewportController } from './village-viewport';
 import {
-  GlobeVillageWeatherService, WEATHER_PRESET_OPTIONS, WeatherConditionId,
+  GlobeVillageViewportController,
+  VillageHoverTip,
+  VillageSelectedEntity,
+} from './village-viewport';
+import {
+  GlobeVillageWeatherService, WEATHER_PRESET_OPTIONS, WeatherPresetId,
 } from '../weather/village-weather.service';
 
 export type VillageRenderEngine = 'canvas' | 'maplibre';
 
-const ROLE_LABELS: Record<BuildingRole, { icon: string; label: string; color: string }> = {
-  residential: { icon: '🏠', label: 'Жилое здание', color: '#d48b6a' },
-  culture: { icon: '🎭', label: 'Культура', color: '#b84a4a' },
-  civic: { icon: '🏛️', label: 'Муниципальное здание', color: '#4b6c94' },
-  school: { icon: '🏫', label: 'Образование', color: '#d99a2e' },
-  medical: { icon: '🏥', label: 'Медицина', color: '#2e948c' },
-  shop: { icon: '🏪', label: 'Торговля и сервис', color: '#d6673c' },
-  industrial: { icon: '🏭', label: 'Хозяйственное здание', color: '#7d8c9c' },
-};
-
 @Component({
   selector: 'app-globe-village-view',
   standalone: true,
-  imports: [GlobeVillageMaplibreComponent],
+  imports: [GlobeVillageMaplibreComponent, VillageDetailCardComponent, VillageBusPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './village-view.component.html',
+  host: {
+    '(document:keydown.escape)': 'clearSelection()',
+  },
 })
 export class GlobeVillageViewComponent {
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('villageCanvas');
@@ -45,16 +70,19 @@ export class GlobeVillageViewComponent {
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   readonly weatherService = inject(GlobeVillageWeatherService);
+  private readonly cityApi = inject(CityApiService);
+  private readonly busSvc = inject(VillageBusService);
   private viewport: GlobeVillageViewportController | null = null;
   private destroyed = false;
 
   readonly district = input.required<VillageDistrictDef>();
   readonly theme = input.required<GlobeThemePalette>();
   readonly engine = input<VillageRenderEngine>('canvas');
+  readonly season = input<SeasonId>('summer');
+  readonly seasonPhase = input<SeasonPhase>('mid');
   readonly pins = input<readonly GlobePinItem[]>([]);
   readonly arcs = input<readonly GlobeArcPair[]>([]);
   readonly activePinId = input<string | null>(null);
-  readonly sidebarOpen = input(true);
   readonly isPickMode = input(false);
   readonly canPost = input(false);
   readonly showZones = input(false);
@@ -69,79 +97,177 @@ export class GlobeVillageViewComponent {
   readonly switchEngine = output<VillageRenderEngine>();
 
   readonly weatherPresets = WEATHER_PRESET_OPTIONS;
-  readonly archetypes = ALEX_ARCHETYPES;
-  readonly activeLandmark = signal<VillageLandmarkDef | null>(null);
-  readonly activeBuilding = signal<VillageRealBuilding | null>(null);
-  readonly activeZone = signal<VillageZoneDef | null>(null);
-  readonly activeArchetype = signal<VillageArchetypeDef | null>(null);
+  readonly layerDefs = CITY_INFLUENCE_LAYERS;
+  readonly placeCategoryTabs = PLACE_CATEGORY_TABS;
+
+  readonly activeLayers = signal<ReadonlySet<InfluenceLayerId>>(new Set<InfluenceLayerId>(['events']));
+  readonly showTraffic = signal(true);
+  readonly showAllArchetypesOnMap = signal(false);
+  readonly railOpen = signal(true);
+  readonly focusDetached = signal(false);
+  readonly weatherOpen = signal(false);
+  readonly railTab = signal<'collections' | 'places'>('collections');
+  readonly placeCategory = signal<PlaceListCategory>('all');
+  readonly placeQuery = signal('');
+  readonly webglUnavailable = signal(false);
+  readonly minibusReplayStartMs = signal<number | null>(null);
+
+  readonly useCanvasRenderer = computed(() => this.engine() === 'canvas' || this.webglUnavailable());
+  readonly useOsmRasterHybrid = computed(() => this.engine() === 'maplibre' && this.webglUnavailable());
+
+  readonly selectedEntity = signal<VillageSelectedEntity | null>(null);
+  readonly resolvedSelectedEntity = computed<VillageSelectedEntity | null>(() => {
+    const sel = this.selectedEntity();
+    if (!sel) return null;
+    if (sel.kind === 'archetype') {
+      const live = this.archetypeStates().find((s) => s.archetype.id === sel.state.archetype.id);
+      return live ? { kind: 'archetype', state: live } : sel;
+    }
+    return sel;
+  });
+  readonly hoveredTip = signal<VillageHoverTip | null>(null);
   readonly foresterSpotted = signal(false);
-  readonly hoveredPin = signal<{ pin: GlobePinItem; x: number; y: number } | null>(null);
-  readonly hoveredLandmark = signal<{ landmark: VillageLandmarkDef; x: number; y: number } | null>(null);
-  readonly hoveredBuilding = signal<{ building: VillageRealBuilding; x: number; y: number } | null>(null);
-  readonly hoveredZone = signal<{ zone: VillageZoneDef; x: number; y: number } | null>(null);
-  readonly hoveredArchetype = signal<{ archetype: VillageArchetypeDef; x: number; y: number } | null>(null);
 
   readonly weather = this.weatherService.activeWeather;
-  readonly selectedWeatherPreset = computed<WeatherConditionId | 'live'>(
+  readonly selectedWeatherPreset = computed<WeatherPresetId>(
     () => this.weatherService.simulatedCondition() ?? 'live',
   );
-  readonly activeLandmarkCoords = computed(() => {
-    const lm = this.activeLandmark();
-    return lm ? formatGeoCoords({ lat: lm.lat, lon: lm.lon }) : '';
+  readonly busItems = computed<readonly VillageBusItem[]>(() =>
+    this.busSvc.buildFeed(this.season(), this.weather()),
+  );
+
+  readonly archetypeStates = computed<readonly EvaluatedArchetypeState[]>(() => {
+    const s = this.season();
+    const p = this.seasonPhase();
+    const w = this.weather();
+    return ALEX_CITY_ARCHETYPES.map((arch) => evaluateArchetypeState(arch, s, p, w));
   });
-  readonly activeBuildingCoords = computed(() => {
-    const b = this.activeBuilding();
-    return b ? formatGeoCoords({ lat: b.cy, lon: b.cx }) : '';
+
+  readonly everydayCollections = computed<readonly EvaluatedArchetypeState[]>(() =>
+    this.archetypeStates().filter((st) => st.archetype.collectionGroup === 'everyday'),
+  );
+
+  readonly natureCollections = computed<readonly EvaluatedArchetypeState[]>(() =>
+    this.archetypeStates().filter((st) => st.archetype.collectionGroup === 'nature'),
+  );
+
+  /** Total collections count: Магазины + Маршрутки + События сезона + themed collections. */
+  readonly totalCollectionsCount = computed(() => 3 + this.archetypeStates().length);
+
+  /**
+   * By default archetypes (Грибник, Лесник, Травник, etc.) stay off the map until selected
+   * from the Archetypes list, keeping the village map clean and focused on actual buildings/points.
+   */
+  readonly mapArchetypeStates = computed<readonly EvaluatedArchetypeState[]>(() => {
+    const all = this.archetypeStates();
+    if (this.showAllArchetypesOnMap()) return all;
+    const activeId = this.activeArchetypeId();
+    return activeId ? all.filter((st) => st.archetype.id === activeId) : [];
+  });
+
+  readonly placesCatalog = computed<readonly VillagePlaceEntry[]>(() => {
+    // Re-evaluate shop statuses when season/weather updates
+    this.weather();
+    return buildVillagePlacesCatalog(new Date());
+  });
+
+  readonly filteredPlaces = computed<readonly VillagePlaceEntry[]>(() =>
+    filterVillagePlaces(this.placesCatalog(), this.placeCategory(), this.placeQuery()),
+  );
+
+  readonly shopStatuses = computed(() => {
+    const now = new Date();
+    return ALEX_SHOPS.map((shop) => ({ shop, status: evaluateShopStatus(shop, now) }));
+  });
+
+  readonly openShopsCount = computed(
+    () => this.shopStatuses().filter((x) => x.status.state !== 'closed').length,
+  );
+
+  readonly seasonFishingCount = computed(() => getFishingSpotsForSeason(this.season()).length);
+  readonly seasonEventsCount = computed(() => getEventsForSeason(this.season()).length);
+
+  readonly activeArchetypeId = computed(() => {
+    const e = this.selectedEntity();
+    return e?.kind === 'archetype' ? e.state.archetype.id : null;
+  });
+
+  readonly activeBuildingId = computed(() => {
+    const e = this.selectedEntity();
+    return e?.kind === 'building' ? e.building.id : null;
+  });
+
+  readonly selectedCallout = computed<CalloutTarget | null>(() =>
+    resolveSelectedCalloutTarget(this.resolvedSelectedEntity()),
+  );
+
+  readonly activeEntityId = computed(() => {
+    const e = this.selectedEntity();
+    if (!e) return null;
+    switch (e.kind) {
+      case 'npc': return e.npc.id;
+      case 'shop': return e.shop.id;
+      case 'thematic': return e.spot.id;
+      case 'fishing': return e.spot.id;
+      case 'herb': return e.herb.id;
+      case 'minibus': return e.stop.id;
+      case 'event': return e.event.id;
+      case 'power': return e.node.id;
+      case 'landmark': return e.landmark.id;
+      default: return null;
+    }
   });
 
   constructor() {
+    void this.cityApi.ensureLoaded();
     const stopPolling = this.weatherService.startPolling();
 
     effect((onCleanup) => {
-      const mode = this.engine();
-      this.hoveredPin.set(null);
-      this.hoveredLandmark.set(null);
-      this.hoveredBuilding.set(null);
-      this.hoveredZone.set(null);
-      this.hoveredArchetype.set(null);
+      const useCanvas = this.useCanvasRenderer();
+      this.hoveredTip.set(null);
       const canvasEl = this.canvasRef()?.nativeElement;
-      if (mode !== 'canvas' || !canvasEl) {
+      if (!useCanvas || !canvasEl) {
         this.viewport?.destroy();
         this.viewport = null;
         return;
       }
-      const controller = new GlobeVillageViewportController(this.hostRef.nativeElement, canvasEl, {
-        getSnapshot: () => ({
-          theme: this.theme(),
-          weather: this.weather(),
-          showZones: this.showZones(),
-          showArchetypes: this.showArchetypes(),
-          showLandmarkLabels: this.showLandmarkLabels(),
-          sidebarOpen: this.sidebarOpen(),
-          isPickMode: this.isPickMode(),
-          pins: this.pins(),
-          arcs: this.arcs(),
-          activePinId: this.activePinId(),
-          activeLandmarkId: this.activeLandmark()?.id ?? null,
-          activeBuildingId: this.activeBuilding()?.id ?? null,
-          activeZoneId: this.activeZone()?.id ?? null,
-          activeArchetypeId: this.activeArchetype()?.id ?? null,
-        }),
-        onHoverPin: (tip) => this.ngZone.run(() => this.hoveredPin.set(tip)),
-        onHoverLandmark: (tip) => this.ngZone.run(() => this.hoveredLandmark.set(tip)),
-        onHoverBuilding: (tip) => this.ngZone.run(() => this.hoveredBuilding.set(tip)),
-        onHoverZone: (tip) => this.ngZone.run(() => this.hoveredZone.set(tip)),
-        onHoverArchetype: (tip) => this.ngZone.run(() => this.hoveredArchetype.set(tip)),
+      const containerEl = canvasEl.parentElement ?? this.hostRef.nativeElement;
+      const controller = new GlobeVillageViewportController(containerEl, canvasEl, {
+        getSnapshot: () => {
+          const sel = this.selectedEntity();
+          return {
+            theme: this.theme(),
+            season: this.season(),
+            osmBasemap: this.useOsmRasterHybrid(),
+            weather: this.weather(),
+            activeLayers: this.activeLayers(),
+            showTraffic: this.showTraffic(),
+            showZones: this.showZones(),
+            showArchetypes: this.showArchetypes(),
+            showLandmarkLabels: this.showLandmarkLabels(),
+            archetypeStates: this.mapArchetypeStates(),
+            sidebarOpen: this.railOpen(),
+            isPickMode: this.isPickMode(),
+            pins: this.pins(),
+            arcs: this.arcs(),
+            activePinId: this.activePinId(),
+            activeLandmarkId: sel?.kind === 'landmark' ? sel.landmark.id : null,
+            activeBuildingId: sel?.kind === 'building' ? sel.building.id : null,
+            activeZoneId: sel?.kind === 'zone' ? sel.zone.id : null,
+            activeArchetypeId: sel?.kind === 'archetype' ? sel.state.archetype.id : null,
+            activeEntityId: this.activeEntityId(),
+            selectedCallout: this.selectedCallout(),
+            minibusReplayStartMs: this.minibusReplayStartMs(),
+          };
+        },
+        onHoverTip: (tip) => this.ngZone.run(() => this.hoveredTip.set(tip)),
         onForesterState: (revealed) => this.ngZone.run(() => this.foresterSpotted.set(revealed)),
         onSelectPin: (pin) =>
           this.ngZone.run(() => {
-            this.clearSelectionCards();
+            this.selectedEntity.set(null);
             this.selectPin.emit(pin);
           }),
-        onSelectLandmark: (lm) => this.ngZone.run(() => this.handleSelectLandmark(lm)),
-        onSelectBuilding: (b) => this.ngZone.run(() => this.handleSelectBuilding(b)),
-        onSelectZone: (zone) => this.ngZone.run(() => this.handleSelectZone(zone)),
-        onSelectArchetype: (arch) => this.ngZone.run(() => this.handleSelectArchetype(arch)),
+        onSelectEntity: (entity) => this.ngZone.run(() => this.handleSelectEntity(entity)),
         onActivePinPosition: (pos) => {
           if (!this.destroyed) this.activePinPosition.emit(pos);
         },
@@ -173,11 +299,16 @@ export class GlobeVillageViewComponent {
     });
   }
 
-  roleMeta(role: BuildingRole): { icon: string; label: string; color: string } {
-    return ROLE_LABELS[role];
+  toggleLayer(id: InfluenceLayerId): void {
+    this.activeLayers.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
-  selectWeatherPreset(id: WeatherConditionId | 'live'): void {
+  selectWeatherPreset(id: WeatherPresetId): void {
     this.weatherService.setWeatherPreset(id);
   }
 
@@ -186,53 +317,205 @@ export class GlobeVillageViewComponent {
     void this.weatherService.refresh(true);
   }
 
-  handleSelectLandmark(lm: VillageLandmarkDef): void {
-    this.clearSelectionCards();
-    this.activeLandmark.set(lm);
-    this.flyToLatLon(lm.lat, lm.lon, 3.2);
+  selectArchetypeFromList(st: EvaluatedArchetypeState): void {
+    if (this.activeArchetypeId() === st.archetype.id) {
+      this.clearSelection();
+      this.activeLayers.set(new Set());
+      return;
+    }
+    const thread = ARCHETYPE_THREADS[st.archetype.id];
+    const layersToEnable: InfluenceLayerId[] = thread
+      ? [...thread.highlightLayers]
+      : st.archetype.influenceLayer
+        ? [st.archetype.influenceLayer]
+        : [];
+    // Focus cleanly on the selected archetype's layers instead of piling all previous layers up
+    this.activeLayers.set(new Set(layersToEnable));
+    this.handleSelectEntity({ kind: 'archetype', state: st });
   }
 
-  handleSelectBuilding(b: VillageRealBuilding): void {
-    this.clearSelectionCards();
-    this.activeBuilding.set(b);
-    this.flyToLatLon(b.cy, b.cx, 3.6);
+  selectPlaceFromList(entry: VillagePlaceEntry): void {
+    // Clear transient archetype foraging layers while keeping seasonal events if active
+    this.activeLayers.update((prev) => (prev.has('events') ? new Set<InfluenceLayerId>(['events']) : new Set<InfluenceLayerId>()));
+    if (entry.kind === 'shop' && entry.shop) {
+      const status = entry.shopStatus ?? evaluateShopStatus(entry.shop);
+      this.handleSelectEntity({ kind: 'shop', shop: entry.shop, status });
+      return;
+    }
+    if (entry.kind === 'landmark' && entry.landmark) {
+      this.handleSelectEntity({ kind: 'landmark', landmark: entry.landmark });
+      return;
+    }
+    if (entry.building) {
+      this.handleSelectEntity({ kind: 'building', building: entry.building });
+    }
   }
 
-  handleSelectZone(zone: VillageZoneDef): void {
-    this.clearSelectionCards();
-    this.activeZone.set(zone);
-    this.flyToLatLon(zone.center.lat, zone.center.lon, 2.2);
+  onSelectBusItem(item: VillageBusItem): void {
+    if (item.eventId) {
+      const ev = ALEX_SEASONAL_EVENTS.find((e) => e.id === item.eventId);
+      if (ev) {
+        this.activeLayers.update((prev) => new Set<InfluenceLayerId>([...prev, 'events']));
+        this.handleSelectEntity({ kind: 'event', event: ev });
+        return;
+      }
+    }
+    if (item.placeId === ALEX_MINIBUS_STOP.id) {
+      this.triggerMinibusDeparture();
+      return;
+    }
+    if (item.placeId) {
+      const herb = ALEX_HERB_SPOTS.find((h) => h.id === item.placeId);
+      if (herb) {
+        this.activeLayers.update((prev) => new Set<InfluenceLayerId>([...prev, 'herbs']));
+        this.handleSelectEntity({ kind: 'herb', herb });
+        return;
+      }
+      const place = this.placesCatalog().find(
+        (p) => p.id === item.placeId || p.building?.id === item.placeId || p.shop?.id === item.placeId,
+      );
+      if (place) {
+        this.selectPlaceFromList(place);
+        return;
+      }
+    }
+    if (item.archetypeId) {
+      this.openArchetypeById(item.archetypeId);
+    }
   }
 
-  handleSelectArchetype(arch: VillageArchetypeDef): void {
-    this.clearSelectionCards();
-    this.activeArchetype.set(arch);
-    this.flyToLatLon(arch.lat, arch.lon, 2.6);
+  recenterSelectedEntity(): void {
+    const sel = this.resolvedSelectedEntity();
+    if (sel) this.handleSelectEntity(sel);
   }
 
-  clearSelectionCards(): void {
-    this.activeLandmark.set(null);
-    this.activeBuilding.set(null);
-    this.activeZone.set(null);
-    this.activeArchetype.set(null);
+  isPlaceSelected(entry: VillagePlaceEntry): boolean {
+    if (entry.kind === 'building' && entry.building) {
+      return this.activeBuildingId() === entry.building.id;
+    }
+    return this.activeEntityId() === entry.id;
+  }
+
+  clearMapOverlays(): void {
+    this.activeLayers.set(new Set());
+    this.showAllArchetypesOnMap.set(false);
+    if (this.selectedEntity()?.kind === 'archetype') {
+      this.selectedEntity.set(null);
+    }
+  }
+
+  openArchetypeById(archetypeId: string): void {
+    const st = this.archetypeStates().find((s) => s.archetype.id === archetypeId);
+    if (st) this.selectArchetypeFromList(st);
+  }
+
+  jumpToThreadPlace(payload: { placeId: string; kind: 'herb' | 'area' }): void {
+    if (payload.kind === 'herb') {
+      const herb = ALEX_HERB_SPOTS.find((h) => h.id === payload.placeId);
+      if (!herb) return;
+      if (!this.activeLayers().has('herbs')) this.toggleLayer('herbs');
+      this.handleSelectEntity({ kind: 'herb', herb });
+      return;
+    }
+    const area = ALEX_INFLUENCE_AREAS.find((a) => a.id === payload.placeId);
+    if (!area) return;
+    if (!this.activeLayers().has(area.layer)) this.toggleLayer(area.layer);
+    this.flyToLatLon(area.center.lat, area.center.lon, 2.2, 14.8);
+  }
+
+  triggerMinibusDeparture(): void {
+    if (!this.activeLayers().has('minibus')) {
+      this.toggleLayer('minibus');
+    }
+    this.minibusReplayStartMs.set(performance.now());
+    this.selectedEntity.set({ kind: 'minibus', stop: ALEX_MINIBUS_STOP });
+    // Frame the full departure corridor: Поликлиника → пер. Васильева → АЗС «Лукойл» → выезд
+    this.flyToLatLon(50.3005, 42.2015, 1.5, 13.9);
+  }
+
+  selectShopFromList(item: { shop: (typeof ALEX_SHOPS)[number]; status: ReturnType<typeof evaluateShopStatus> }): void {
+    if (!this.activeLayers().has('shops')) this.toggleLayer('shops');
+    this.handleSelectEntity({ kind: 'shop', shop: item.shop, status: item.status });
+  }
+
+  handleSelectEntity(entity: VillageSelectedEntity): void {
+    this.selectedEntity.set(entity);
+    this.focusDetached.set(false);
+    switch (entity.kind) {
+      case 'archetype':
+        this.flyToLatLon(entity.state.lat, entity.state.lon, 2.4, 15.3, true);
+        break;
+      case 'npc':
+        this.flyToLatLon(entity.npc.lat, entity.npc.lon, 2.8, 15.8, true);
+        break;
+      case 'shop':
+        this.flyToLatLon(entity.shop.lat, entity.shop.lon, 3.2, 16.2, true);
+        break;
+      case 'thematic':
+        this.flyToLatLon(entity.spot.lat, entity.spot.lon, 3.0, 16.0, true);
+        break;
+      case 'fishing':
+        this.flyToLatLon(entity.spot.lat, entity.spot.lon, 2.3, 14.8, true);
+        break;
+      case 'herb':
+        this.flyToLatLon(entity.herb.lat, entity.herb.lon, 2.5, 15.2, true);
+        break;
+      case 'minibus':
+        this.flyToLatLon(50.3005, 42.2015, 1.5, 13.9, true);
+        break;
+      case 'event':
+        this.flyToLatLon(entity.event.lat, entity.event.lon, 2.8, 15.8, true);
+        break;
+      case 'power':
+        this.flyToLatLon(entity.node.lat, entity.node.lon, 2.6, 15.6, true);
+        break;
+      case 'building':
+        this.flyToLatLon(entity.building.cy, entity.building.cx, 3.5, 16.2, true);
+        break;
+      case 'landmark':
+        this.flyToLatLon(entity.landmark.lat, entity.landmark.lon, 3.0, 15.8, true);
+        break;
+      case 'zone':
+        this.flyToLatLon(entity.zone.center.lat, entity.zone.center.lon, 2.1, 14.6, true);
+        break;
+    }
+  }
+
+  clearSelection(): void {
+    this.selectedEntity.set(null);
+    this.focusDetached.set(false);
+  }
+
+  zoomIn(): void {
+    this.viewport?.zoomBy(1.45);
+    this.maplibreRef()?.zoomIn();
+  }
+
+  zoomOut(): void {
+    this.viewport?.zoomBy(1 / 1.45);
+    this.maplibreRef()?.zoomOut();
+  }
+
+  toggleTilt(): void {
+    this.maplibreRef()?.toggleTilt();
+  }
+
+  isHybridTilted(): boolean {
+    return this.maplibreRef()?.isTilted() ?? true;
   }
 
   resetCamera(): void {
-    this.clearSelectionCards();
+    this.clearSelection();
     this.viewport?.resetCamera();
     this.maplibreRef()?.resetCamera();
   }
 
-  clearPickHover(): void {
-    this.viewport?.clearPickHover();
+  createNoteAt(payload: { lat: number; lon: number; event: MouseEvent }): void {
+    this.pickGeo.emit({ lat: payload.lat, lon: payload.lon, clientX: payload.event.clientX, clientY: payload.event.clientY });
   }
 
-  createNoteAt(lat: number, lon: number, event: MouseEvent): void {
-    this.pickGeo.emit({ lat, lon, clientX: event.clientX, clientY: event.clientY });
-  }
-
-  private flyToLatLon(lat: number, lon: number, canvasZoom = 3.0): void {
+  private flyToLatLon(lat: number, lon: number, canvasZoom = 2.8, mapZoom = 15.6, withCallout = false): void {
     this.viewport?.flyToLatLon(lat, lon, canvasZoom);
-    this.maplibreRef()?.flyToLatLon(lat, lon, 15.6);
+    this.maplibreRef()?.flyToLatLon(lat, lon, mapZoom, withCallout);
   }
 }

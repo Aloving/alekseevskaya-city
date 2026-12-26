@@ -7,8 +7,13 @@ import {
 import { ALEX_VILLAGE_CENTER } from '../data/alexeyevskaya-data';
 
 export type WeatherConditionId = GlobusWeatherConditionId;
+export type WeatherPresetId = WeatherConditionId | 'live' | 'frost';
 export type VillageWeatherSnapshot = GlobusWeatherSnapshot;
-export type WeatherPresetOption = GlobusWeatherPresetOption;
+export interface WeatherPresetOption {
+  readonly id: WeatherPresetId;
+  readonly label: string;
+  readonly icon: string;
+}
 
 export const WEATHER_PRESET_OPTIONS: readonly WeatherPresetOption[] = [
   { id: 'live', label: 'Живая', icon: '📡' },
@@ -18,6 +23,7 @@ export const WEATHER_PRESET_OPTIONS: readonly WeatherPresetOption[] = [
   { id: 'storm', label: 'Гроза', icon: '⛈️' },
   { id: 'fog', label: 'Туман', icon: '🌫️' },
   { id: 'snow', label: 'Снег', icon: '❄️' },
+  { id: 'frost', label: 'Заморозки', icon: '🥶' },
 ];
 
 const SIMULATED_PRESETS: Record<WeatherConditionId, Omit<VillageWeatherSnapshot, 'updatedAt' | 'source'>> = {
@@ -201,10 +207,24 @@ export class GlobeVillageWeatherService {
   });
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly simulatedCondition = signal<WeatherConditionId | null>(null);
+  readonly simulatedCondition = signal<WeatherConditionId | 'frost' | null>(null);
 
   readonly activeWeather = computed<VillageWeatherSnapshot>(() => {
     const sim = this.simulatedCondition();
+    if (sim === 'frost') {
+      return {
+        ...SIMULATED_PRESETS.snow,
+        condition: 'clear',
+        label: 'Заморозки −15°C',
+        icon: '🥶',
+        temperatureC: -15,
+        apparentTempC: -21,
+        windSpeedKmh: 18,
+        precipitationMm: 0,
+        updatedAt: 'Тест-режим',
+        source: 'simulated',
+      };
+    }
     if (sim) {
       return {
         ...SIMULATED_PRESETS[sim],
@@ -219,10 +239,11 @@ export class GlobeVillageWeatherService {
   readonly rainedRecently = computed(() => this.activeWeather().past3DaysPrecipMm >= 1.5);
   readonly thinIceRisk = computed(() => {
     const t = this.activeWeather().temperatureC;
-    return t <= 1 && t >= -6;
+    return t <= 2 && t >= -5;
   });
+  readonly frostAlert = computed(() => this.activeWeather().temperatureC <= -12);
 
-  setWeatherPreset(id: WeatherConditionId | 'live'): void {
+  setWeatherPreset(id: WeatherPresetId): void {
     if (id === 'live') {
       this.simulatedCondition.set(null);
       void this.ensureFresh();

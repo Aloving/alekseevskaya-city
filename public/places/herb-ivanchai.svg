@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="55%" stop-color="#fed7aa"/>
+      <stop offset="100%" stop-color="#dcfce7"/>
+    </linearGradient>
+    <linearGradient id="meadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="200" fill="url(#sky)"/>
+  <circle cx="325" cy="48" r="24" fill="#fef08a" opacity="0.9"/>
+  <path d="M0 132 Q110 105 230 124 T400 116 L400 200 L0 200 Z" fill="#166534" opacity="0.45"/>
+  <path d="M0 145 Q130 128 260 142 T400 134 L400 200 L0 200 Z" fill="url(#meadow)"/>
+  <!-- Pine silhouettes -->
+  <g fill="#14532d" opacity="0.82">
+    <polygon points="35,132 52,78 69,132"/>
+    <polygon points="68,136 86,88 104,136"/>
+    <polygon points="342,130 362,72 382,130"/>
+  </g>
+  <!-- Blooming Ivan-chai (fireweed) spikes -->
+  <g stroke="#166534" stroke-width="3" stroke-linecap="round">
+    <line x1="130" y1="185" x2="136" y2="92"/>
+    <line x1="175" y1="188" x2="178" y2="76"/>
+    <line x1="220" y1="186" x2="215" y2="88"/>
+    <line x1="265" y1="184" x2="270" y2="98"/>
+  </g>
+  <g fill="#db2777">
+    <circle cx="136" cy="92" r="5"/><circle cx="132" cy="104" r="6"/><circle cx="140" cy="108" r="5.5"/><circle cx="134" cy="120" r="6"/>
+    <circle cx="178" cy="76" r="5.5"/><circle cx="173" cy="88" r="6.5"/><circle cx="183" cy="92" r="6"/><circle cx="176" cy="106" r="6.5"/><circle cx="182" cy="118" r="5.5"/>
+    <circle cx="215" cy="88" r="5"/><circle cx="210" cy="100" r="6"/><circle cx="220" cy="104" r="5.5"/><circle cx="214" cy="116" r="6"/>
+    <circle cx="270" cy="98" r="5"/><circle cx="265" cy="110" r="6"/><circle cx="274" cy="114" r="5.5"/>
+  </g>
+  <g fill="#f472b6">
+    <circle cx="137" cy="98" r="3"/><circle cx="179" cy="83" r="3.5"/><circle cx="175" cy="98" r="3.5"/><circle cx="216" cy="95" r="3"/>
+  </g>
+  <rect x="14" y="14" width="164" height="26" rx="13" fill="#ffffff" opacity="0.88"/>
+  <text x="26" y="31" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#14532d">🌸 Поляна Иван-чая</text>
+</svg>

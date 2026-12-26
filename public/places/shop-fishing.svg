@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" role="img" aria-label="Рыболовный магазин и река Бузулук">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#e0f2fe"/></linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient>
+  </defs>
+  <rect width="640" height="165" fill="url(#sky)"/>
+  <circle cx="525" cy="54" r="30" fill="#fef08a"/>
+  <path d="M0 155 Q160 120 320 150 T640 142 L640 175 L0 175 Z" fill="#86efac"/>
+  <rect y="165" width="640" height="115" fill="url(#water)"/>
+  <g stroke="#bae6fd" stroke-width="3" stroke-linecap="round" opacity="0.6">
+    <line x1="60" y1="198" x2="180" y2="198"/><line x1="260" y1="224" x2="410" y2="224"/><line x1="450" y1="202" x2="580" y2="202"/>
+  </g>
+  <path d="M180 212 Q250 184 320 212 Q250 240 180 212 Z" fill="#f59e0b" stroke="#92400e" stroke-width="3"/>
+  <path d="M180 212 L152 194 L152 230 Z" fill="#d97706"/>
+  <circle cx="290" cy="208" r="5" fill="#0f172a"/>
+  <path d="M360 158 Q430 62 520 46" fill="none" stroke="#78350f" stroke-width="4" stroke-linecap="round"/>
+  <line x1="520" y1="46" x2="490" y2="194" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <circle cx="490" cy="196" r="7" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+  <text x="320" y="262" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="800" fill="#e0f2fe">БУЗУЛУК · ЦАПЛИНО · ЧИГАНАК · СНАСТИ И КЛЁВ</text>
+</svg>

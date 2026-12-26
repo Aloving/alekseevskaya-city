@@ -6,7 +6,10 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve --host 0.0.0.0 --port 5020",
-    "build": "ng build"
+    "build": "ng build",
+    "db:up": "docker compose up -d postgres",
+    "db:seed": "node server/src/seed.mjs",
+    "api:start": "node server/src/index.mjs"
   },
   "dependencies": {
     "@angular/animations": "^18.2.0",

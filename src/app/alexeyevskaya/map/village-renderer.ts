@@ -1,9 +1,7 @@
 import {
-  ALEX_ARCHETYPES,
   ALEX_LANDMARKS,
   ALEX_VILLAGE_CENTER,
   ALEX_ZONES,
-  VillageArchetypeDef,
   VillageLandmarkDef,
 } from '../data/alexeyevskaya-data';
 import {
@@ -20,6 +18,9 @@ import {
   VillageLonLat,
   VillageRealBuilding,
 } from '../data/alexeyevskaya-geometry';
+import { EvaluatedArchetypeState } from '../data/archetype-reactions';
+import { InfluenceLayerId } from '../data/archetypes-layers';
+import { SeasonId, getSeasonalMapVisuals } from '../data/village-seasons';
 import { GlobusArc as GlobeArcPair, GlobusPin as GlobePinItem, GlobusThemePalette as GlobeThemePalette } from '@lemon/globus-contracts';
 import {
   ExtrusionStyleContext,
@@ -31,10 +32,28 @@ import {
   drawWatercolorPierAndBoat,
   drawWatercolorTree,
   getWatercolorPaperPattern,
-  getWatercolorVillagePalette,
   getWeatherAtmosphereStyle,
 } from '@lemon/globus-core';
 import { VillageWeatherSnapshot } from '../weather/village-weather.service';
+import {
+  CalloutCardAnchor,
+  CalloutTarget,
+  drawCalloutLeaderLine,
+  drawCartographicHaloLabel,
+} from './callout-leader-draw';
+import { OsmRasterTileLayer } from './osm-tile-layer';
+import { measureCachedTextWidth } from './text-measure-cache';
+import { ProjectedMinibusHit } from './minibus-canvas-draw';
+import {
+  ProjectedAmbientNpc,
+  ProjectedFishingSpot,
+  ProjectedHerbSpot,
+  ProjectedPowerNode,
+  ProjectedSeasonalEvent,
+  ProjectedShop,
+  ProjectedThematicSpot,
+  VillageLayersRenderer,
+} from './village-layers-renderer';
 
 export interface VillageProjector {
   cx: number;
@@ -65,7 +84,7 @@ export interface ProjectedVillageLandmark {
 }
 
 export interface ProjectedVillageArchetype {
-  archetype: VillageArchetypeDef;
+  state: EvaluatedArchetypeState;
   x: number;
   y: number;
   radius: number;
@@ -87,12 +106,18 @@ export interface VillageRenderState {
   zoom: number;
   sidebarOpen: boolean;
   now: number;
+  nowDate: Date;
   theme: GlobeThemePalette;
+  season: SeasonId;
+  osmBasemap: boolean;
   weather: VillageWeatherSnapshot;
+  activeLayers: ReadonlySet<InfluenceLayerId>;
+  showTraffic: boolean;
   showZones: boolean;
   showArchetypes: boolean;
   showLandmarkLabels: boolean;
   foresterRevealed: boolean;
+  archetypeStates: readonly EvaluatedArchetypeState[];
   pins: readonly GlobePinItem[];
   arcs: readonly GlobeArcPair[];
   activePinId: string | null;
@@ -105,7 +130,13 @@ export interface VillageRenderState {
   hoveredZoneId: string | null;
   activeArchetypeId: string | null;
   hoveredArchetypeId: string | null;
+  activeEntityId: string | null;
+  hoveredEntityId: string | null;
+  selectedCallout: CalloutTarget | null;
+  detailCardAnchor: CalloutCardAnchor | null;
+  minibusReplayStartMs: number | null;
   suppressActiveLabel?: boolean;
+  isZooming?: boolean;
   pickHover: { sx: number; sy: number; lat: number; lon: number } | null;
 }
 
@@ -114,9 +145,21 @@ export interface VillageRenderResult {
   landmarks: ProjectedVillageLandmark[];
   archetypes: ProjectedVillageArchetype[];
   buildings: ProjectedRealBuilding[];
+  npcs: ProjectedAmbientNpc[];
+  shops: ProjectedShop[];
+  thematicSpots: ProjectedThematicSpot[];
+  fishingSpots: ProjectedFishingSpot[];
+  herbSpots: ProjectedHerbSpot[];
+  minibusHits: ProjectedMinibusHit[];
+  events: ProjectedSeasonalEvent[];
+  powerNodes: ProjectedPowerNode[];
 }
 
-/** Deterministic lush park & garden tree placements inside the real central park & green yards. */
+/** Pre-sorted north-to-south once at module load so we never sort 393 buildings every frame! */
+const SORTED_BUILDINGS: ReadonlyArray<{ readonly b: VillageRealBuilding; readonly idx: number }> = ALEX_REAL_BUILDINGS
+  .map((b, idx) => ({ b, idx }))
+  .sort((a, b) => b.b.cy - a.b.cy);
+
 const PARK_AND_YARD_TREES: ReadonlyArray<readonly [number, number, boolean]> = [
   [42.1858, 50.2914, false],
   [42.1862, 50.2912, false],
@@ -142,17 +185,15 @@ export function computeVillageProjector(
   panX: number,
   panY: number,
   zoom: number,
-  sidebarOpen: boolean,
 ): VillageProjector {
-  const sideOffset = sidebarOpen && width >= 900 ? 336 : 0;
-  const availW = Math.max(300, width - sideOffset - 28);
-  const availH = Math.max(280, height - 230);
+  const availW = Math.max(280, width - 24);
+  const availH = Math.max(240, height - 120);
   const centerLat = ALEX_VILLAGE_CENTER.lat + 0.0012;
   const centerLon = ALEX_VILLAGE_CENTER.lon + 0.0018;
   const cosLat = Math.cos((centerLat * Math.PI) / 180);
-  const baseScale = Math.min(availW / 0.044, availH / 0.044) * 0.96;
-  const cx = (sideOffset > 0 ? sideOffset + availW * 0.5 : width * 0.5) + panX;
-  const cy = 186 + availH * 0.52 + panY;
+  const baseScale = Math.min(availW / 0.046, availH / 0.044) * 0.96;
+  const cx = width * 0.5 + panX;
+  const cy = 62 + availH * 0.52 + panY;
   return { cx, cy, scalePxPerDegLat: baseScale * zoom, cosLat, centerLon, centerLat, zoom };
 }
 
@@ -169,44 +210,78 @@ export function screenToVillageLonLat(p: VillageProjector, sx: number, sy: numbe
   return { lat: Math.round(lat * 100000) / 100000, lon: Math.round(lon * 100000) / 100000 };
 }
 
-/** Snap Map × Storybook Watercolor hybrid 2.5D village renderer for Stanitsa Alexeyevskaya. */
+/** Snap Map × Storybook Watercolor seasonal 2.5D renderer for Stanitsa Alexeyevskaya. */
 export class GlobeVillageRenderer {
   private readonly weatherFx = new GlobeVillageWeatherFx();
+  private readonly layersRenderer = new VillageLayersRenderer();
+  private readonly osmTiles = new OsmRasterTileLayer();
 
   render(ctx: CanvasRenderingContext2D, state: VillageRenderState): VillageRenderResult {
     const { width, height, dpr, now } = state;
     const atmo = getWeatherAtmosphereStyle(state.weather);
-    const pal = getWatercolorVillagePalette(state.theme, atmo.isSnowy);
-    const proj = computeVillageProjector(width, height, state.panX, state.panY, state.zoom, state.sidebarOpen);
-    const bStyle: ExtrusionStyleContext = { isDark: pal.isDark, snowy: atmo.isSnowy, zoom: proj.zoom, now };
+    const seasonal = getSeasonalMapVisuals(state.theme, state.season, atmo.isSnowy, atmo.iceSheenAlpha);
+    const pal = seasonal.palette;
+    const proj = computeVillageProjector(width, height, state.panX, state.panY, state.zoom);
+    const bStyle: ExtrusionStyleContext = { isDark: pal.isDark, snowy: seasonal.isSnowy, zoom: proj.zoom, now };
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 1. Warm watercolor meadow backdrop + golden steppe pigment wash
-    this.drawWatercolorBackdrop(ctx, width, height, proj, pal);
+    // 1–4. Either crisp OSM raster tiles basemap (Hybrid 2.5D × OSM) OR pure watercolor base layers
+    const drewOsm = state.osmBasemap
+      ? this.osmTiles.draw(ctx, proj, width, height, pal.isDark, state.season, Boolean(state.isZooming))
+      : false;
 
-    // 2. Soft cream village contour + lush watercolor forests + park, stadium pitches & cemetery
-    this.drawVillageBase(ctx, proj, pal);
-    this.drawWatercolorForests(ctx, proj, pal, atmo.isSnowy);
-    this.drawSpecialGrounds(ctx, proj, pal, atmo.isSnowy);
+    if (!drewOsm) {
+      this.drawWatercolorBackdrop(ctx, width, height, proj, pal);
+      this.drawVillageBase(ctx, proj, pal);
+      this.drawWatercolorForests(ctx, proj, pal, seasonal.isSnowy, state.season);
+      this.drawSpecialGrounds(ctx, proj, pal, seasonal.isSnowy);
+      this.drawWatercolorWater(ctx, proj, pal, seasonal.iceSheenAlpha, seasonal.isSnowy, seasonal.riverWidthScale, now);
+      this.drawSoftRoads(ctx, proj, pal, width, height);
+    } else {
+      // Subtle village contour + winter ice sheen on Tsaplino + cozy boat over OSM basemap
+      this.drawVillageBaseOutlineOnly(ctx, proj, pal);
+      if (seasonal.iceSheenAlpha > 0 && ALEX_TSAPLINO_POLY.length >= 3) {
+        this.traceRing(ctx, proj, ALEX_TSAPLINO_POLY);
+        ctx.fillStyle = `rgba(224, 242, 254, ${Math.min(0.55, seasonal.iceSheenAlpha)})`;
+        ctx.fill();
+      }
+      const pierPt = projectVillageLonLat(proj, 42.1932, 50.2881);
+      drawWatercolorPierAndBoat(ctx, pierPt.x, pierPt.y, proj.zoom, now, seasonal.isSnowy);
+    }
 
-    // 3. Organic watercolor River Buzuluk, sandy beaches, Lake Tsaplino (with reeds + bobbing boat)
-    this.drawWatercolorWater(ctx, proj, pal, atmo.iceSheenAlpha, atmo.isSnowy, now);
-
-    // 4. Soft Snap Map cream roads + arched bridge + gentle sepia street names
-    this.drawSoftRoads(ctx, proj, pal, width, height);
-
-    // 5. Optional subtle zone fills beneath buildings
+    // 5. Optional base zones & archetype ground influence layers (power lines, running tracks, forests/farms)
     if (state.showZones) {
       this.drawZonePolygons(ctx, proj, state);
     }
+    this.layersRenderer.renderGroundLayers(
+      ctx,
+      proj,
+      {
+        width,
+        height,
+        now,
+        nowDate: state.nowDate,
+        season: state.season,
+        weather: state.weather,
+        activeLayers: state.activeLayers,
+        showTraffic: state.showTraffic,
+        activeEntityId: state.activeEntityId,
+        hoveredEntityId: state.hoveredEntityId,
+      },
+      pal,
+      projectVillageLonLat,
+      this.drawPillLabel,
+    );
 
-    // 6. All 393 real OSM building polygons in soft Snap Map × Watercolor 2.5D + park/yard greenery
-    const buildings = this.drawRealBuildingsAndTrees(ctx, proj, state, pal, bStyle, atmo.isSnowy);
+    // 6. All 393 real OSM buildings in 2.5D + seasonal park/yard trees
+    const buildings = this.drawRealBuildingsAndTrees(ctx, proj, state, pal, bStyle, seasonal.isSnowy);
 
-    // 7. Subtle watercolor cold-press paper texture unifying the entire illustrated map!
-    this.drawWatercolorPaperGrain(ctx, width, height, pal);
+    // 7. Watercolor paper grain (in watercolor mode only)
+    if (!drewOsm) {
+      this.drawWatercolorPaperGrain(ctx, width, height, pal);
+    }
 
     // 8. Atmospheric ground tint (rain/snow/fog)
     if (atmo.landTint) {
@@ -214,22 +289,91 @@ export class GlobeVillageRenderer {
       ctx.fillRect(0, 0, width, height);
     }
 
-    // 9. Restrained verified OSM landmarks, optional zone labels, arcs, archetypes & board pins
+    // 9. Landmarks, optional zone labels, arcs, foreground influence layers (shops, fishing, herbs, events, live NPCs), archetypes & pins
     const landmarks = this.drawVerifiedLandmarks(ctx, proj, state, pal, now);
     if (state.showZones) {
       this.drawZoneLabels(ctx, proj, state, pal);
     }
     this.drawArcs(ctx, proj, state);
+
+    const layerHits = this.layersRenderer.renderForegroundLayers(
+      ctx,
+      proj,
+      {
+        width,
+        height,
+        now,
+        nowDate: state.nowDate,
+        season: state.season,
+        weather: state.weather,
+        activeLayers: state.activeLayers,
+        showTraffic: state.showTraffic,
+        activeEntityId: state.activeEntityId,
+        hoveredEntityId: state.hoveredEntityId,
+        minibusReplayStartMs: state.minibusReplayStartMs,
+        isZooming: state.isZooming,
+      },
+      pal,
+      projectVillageLonLat,
+      this.drawPillLabel,
+    );
+
     const archetypes = state.showArchetypes ? this.drawArchetypes(ctx, proj, state, pal, now) : [];
     const pins = this.drawPins(ctx, proj, state, pal, now);
 
     if (state.pickHover) {
       this.drawPickCrosshair(ctx, state.pickHover, pal);
     }
+
+    // 9b. Variant A Atlas Callout leader line from selected entity to fixed right detail card
+    if (state.selectedCallout && state.detailCardAnchor) {
+      const anchorPt = projectVillageLonLat(proj, state.selectedCallout.lon, state.selectedCallout.lat);
+      drawCalloutLeaderLine(
+        ctx,
+        anchorPt.x,
+        anchorPt.y,
+        state.detailCardAnchor,
+        width,
+        height,
+        state.selectedCallout.color,
+        now,
+      );
+    }
+
+    // 10. Weather FX + seasonal particles (autumn leaves / spring blossoms)
+    if (seasonal.fallingLeaves && state.weather.condition !== 'snow') {
+      this.layersRenderer.renderSeasonalParticles(ctx, width, height, now, 'autumn-leaves');
+    } else if (seasonal.springBlossoms && state.weather.condition === 'clear') {
+      this.layersRenderer.renderSeasonalParticles(ctx, width, height, now, 'spring-petals');
+    }
     this.weatherFx.render(ctx, width, height, now, state.weather, pal.isDark);
 
     ctx.restore();
-    return { pins, landmarks, archetypes, buildings };
+    return {
+      pins,
+      landmarks,
+      archetypes,
+      buildings,
+      npcs: layerHits.npcs,
+      shops: layerHits.shops,
+      thematicSpots: layerHits.thematicSpots,
+      fishingSpots: layerHits.fishingSpots,
+      herbSpots: layerHits.herbSpots,
+      minibusHits: layerHits.minibusHits,
+      events: layerHits.events,
+      powerNodes: layerHits.powerNodes,
+    };
+  }
+
+  private drawVillageBaseOutlineOnly(ctx: CanvasRenderingContext2D, proj: VillageProjector, pal: WatercolorVillagePalette): void {
+    if (ALEX_VILLAGE_OUTLINE.length < 3) return;
+    ctx.save();
+    this.traceRing(ctx, proj, ALEX_VILLAGE_OUTLINE);
+    ctx.strokeStyle = pal.villageBorder;
+    ctx.lineWidth = Math.max(1.6, 2.2 * Math.sqrt(proj.zoom));
+    ctx.setLineDash([7, 6]);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawWatercolorBackdrop(
@@ -246,7 +390,6 @@ export class GlobeVillageRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Soft golden watercolor steppe wash to the east/south-east of the village
     const steppePt = projectVillageLonLat(proj, 42.212, 50.284);
     const r = Math.max(220, 340 * proj.zoom);
     const sg = ctx.createRadialGradient(steppePt.x, steppePt.y, r * 0.1, steppePt.x, steppePt.y, r);
@@ -274,6 +417,7 @@ export class GlobeVillageRenderer {
     proj: VillageProjector,
     pal: WatercolorVillagePalette,
     snowy: boolean,
+    season: SeasonId,
   ): void {
     ctx.save();
     for (const f of ALEX_FOREST_POLYS) {
@@ -281,7 +425,6 @@ export class GlobeVillageRenderer {
       ctx.fillStyle = f.pine ? pal.forestPineBase : pal.forestLeafBase;
       ctx.fill();
 
-      // Soft inner sunlit watercolor glow
       const pts = f.ring.map(([lon, lat]) => projectVillageLonLat(proj, lon, lat));
       let cx = 0;
       let cy = 0;
@@ -302,10 +445,54 @@ export class GlobeVillageRenderer {
         [treeS * 1.45, treeS * 1.1],
       ];
       for (const [ox, oy] of offsets) {
-        drawWatercolorTree(ctx, cx + ox, cy + oy, treeS, f.pine, snowy, pal.isDark);
+        this.drawSeasonalTree(ctx, cx + ox, cy + oy, treeS, f.pine, snowy, pal.isDark, season);
       }
     }
     ctx.restore();
+  }
+
+  private drawSeasonalTree(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    size: number,
+    pine: boolean,
+    snowy: boolean,
+    isDark: boolean,
+    season: SeasonId,
+  ): void {
+    if (pine || season === 'summer' || season === 'winter' || snowy) {
+      drawWatercolorTree(ctx, x, y, size, pine, snowy, isDark);
+      return;
+    }
+    // Autumn golden/amber or Spring blossom broadleaf crown
+    ctx.beginPath();
+    ctx.ellipse(x + size * 0.42, y + size * 0.2, size * 0.82, size * 0.4, 0.15, 0, Math.PI * 2);
+    ctx.fillStyle = isDark ? 'rgba(2, 6, 23, 0.3)' : 'rgba(72, 64, 48, 0.14)';
+    ctx.fill();
+
+    ctx.fillStyle = isDark ? '#5c4234' : '#8b6343';
+    ctx.fillRect(x - size * 0.12, y - size * 0.32, size * 0.24, size * 0.48);
+
+    const deep = season === 'autumn' ? (isDark ? '#8a4419' : '#c25e1e') : (isDark ? '#2a6b48' : '#58a864');
+    const mid = season === 'autumn' ? (isDark ? '#b86220' : '#e5922e') : (isDark ? '#3a845a' : '#7ec97a');
+    const accent = season === 'autumn' ? 'rgba(253, 224, 71, 0.65)' : 'rgba(252, 231, 243, 0.82)';
+
+    ctx.beginPath();
+    ctx.arc(x + size * 0.24, y - size * 0.78, size * 0.54, 0, Math.PI * 2);
+    ctx.fillStyle = deep;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x - size * 0.22, y - size * 0.84, size * 0.56, 0, Math.PI * 2);
+    ctx.arc(x, y - size * 1.12, size * 0.6, 0, Math.PI * 2);
+    ctx.fillStyle = mid;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x - size * 0.2, y - size * 1.16, size * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
   }
 
   private drawSpecialGrounds(
@@ -324,7 +511,6 @@ export class GlobeVillageRenderer {
     }
     for (const pitch of ALEX_PITCH_POLYS) {
       if (pitch.length < 3) continue;
-      // Soft running-track terracotta border + lush watercolor grass pitch
       this.traceRing(ctx, proj, pitch);
       ctx.strokeStyle = snowy ? '#cbd5e1' : pal.pitchTrack;
       ctx.lineWidth = Math.max(3, 5 * Math.sqrt(proj.zoom));
@@ -349,14 +535,14 @@ export class GlobeVillageRenderer {
     pal: WatercolorVillagePalette,
     iceSheenAlpha: number,
     snowy: boolean,
+    riverWidthScale: number,
     now: number,
   ): void {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const riverW = Math.max(6.5, 10 * Math.sqrt(proj.zoom));
+    const riverW = Math.max(6.5, 10 * Math.sqrt(proj.zoom)) * riverWidthScale;
 
-    // Soft warm sandy watercolor shoreline around River Buzuluk
     for (const seg of ALEX_BUZULUK_RIVER) {
       this.traceLine(ctx, proj, seg);
       ctx.strokeStyle = pal.waterSandRim;
@@ -384,7 +570,6 @@ export class GlobeVillageRenderer {
       }
     }
 
-    // Lakes with soft watercolor shallow-to-deep wash & sandy bank
     const allWater = [
       ...(ALEX_TSAPLINO_POLY.length >= 3 ? [{ id: 'tsaplino', ring: ALEX_TSAPLINO_POLY }] : []),
       ...ALEX_WATER_POLYS,
@@ -417,7 +602,6 @@ export class GlobeVillageRenderer {
       ctx.restore();
     }
 
-    // Cozy storybook wooden pier + gently bobbing boat on Lake Tsaplino
     const pierPt = projectVillageLonLat(proj, 42.1932, 50.2881);
     drawWatercolorPierAndBoat(ctx, pierPt.x, pierPt.y, proj.zoom, now, snowy);
     ctx.restore();
@@ -468,7 +652,6 @@ export class GlobeVillageRenderer {
       ctx.stroke();
     }
 
-    // Gentle storybook sepia street labels when zoomed into streets
     if (proj.zoom >= 2.0) {
       const labeledStreets = new Set<string>();
       ctx.font = '700 10.5px system-ui, sans-serif';
@@ -481,7 +664,7 @@ export class GlobeVillageRenderer {
         const next = rd.pts[Math.min(rd.pts.length - 1, midIdx + 1)];
         const p1 = projectVillageLonLat(proj, mid[0], mid[1]);
         const p2 = projectVillageLonLat(proj, next[0], next[1]);
-        if (p1.x < 44 || p1.x > width - 44 || p1.y < 140 || p1.y > height - 90) continue;
+        if (p1.x < 44 || p1.x > width - 44 || p1.y < 100 || p1.y > height - 90) continue;
         labeledStreets.add(rd.name);
         let angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
         if (angle > Math.PI * 0.5 || angle < -Math.PI * 0.5) angle += Math.PI;
@@ -511,47 +694,35 @@ export class GlobeVillageRenderer {
     const labelQueue: Array<{ b: VillageRealBuilding; x: number; y: number; active: boolean }> = [];
     const pad = 48;
 
-    // Interleave central park & yard watercolor trees with the 393 real OSM buildings by Y-depth
-    const items: Array<
-      | { y: number; kind: 'building'; b: VillageRealBuilding; idx: number }
-      | { y: number; kind: 'tree'; x: number; pine: boolean }
-    > = [];
+    // Buildings are already pre-sorted north-to-south; only draw yard trees at closer zoom
+    const yardTreeSize = Math.max(4.6, Math.min(11.5, 4.2 * Math.sqrt(proj.zoom)));
+    if (proj.zoom >= 1.25 && !state.osmBasemap) {
+      for (const [lon, lat, pine] of PARK_AND_YARD_TREES) {
+        const p = projectVillageLonLat(proj, lon, lat);
+        if (p.x < -pad || p.x > state.width + pad || p.y < -pad || p.y > state.height + pad) continue;
+        this.drawSeasonalTree(ctx, p.x, p.y, yardTreeSize, pine, snowy, pal.isDark, state.season);
+      }
+    }
 
-    for (let i = 0; i < ALEX_REAL_BUILDINGS.length; i++) {
-      const b = ALEX_REAL_BUILDINGS[i];
+    for (let i = 0; i < SORTED_BUILDINGS.length; i++) {
+      const { b, idx } = SORTED_BUILDINGS[i];
       const center = projectVillageLonLat(proj, b.cx, b.cy);
       if (center.x < -pad || center.x > state.width + pad || center.y < -pad || center.y > state.height + pad) {
         continue;
       }
-      items.push({ y: center.y, kind: 'building', b, idx: i });
-    }
-
-    if (proj.zoom >= 1.25) {
-      for (const [lon, lat, pine] of PARK_AND_YARD_TREES) {
-        const p = projectVillageLonLat(proj, lon, lat);
-        if (p.x < -pad || p.x > state.width + pad || p.y < -pad || p.y > state.height + pad) continue;
-        items.push({ y: p.y, kind: 'tree', x: p.x, pine });
+      const basePts: ScreenPt[] = new Array(b.ring.length);
+      for (let k = 0; k < b.ring.length; k++) {
+        basePts[k] = projectVillageLonLat(proj, b.ring[k][0], b.ring[k][1]);
       }
-    }
-    items.sort((a, b) => a.y - b.y);
-
-    const yardTreeSize = Math.max(4.6, Math.min(11.5, 4.2 * Math.sqrt(proj.zoom)));
-    for (const it of items) {
-      if (it.kind === 'tree') {
-        drawWatercolorTree(ctx, it.x, it.y, yardTreeSize, it.pine, snowy, pal.isDark);
-        continue;
-      }
-      const b = it.b;
-      const basePts = b.ring.map(([lon, lat]) => projectVillageLonLat(proj, lon, lat));
       const active = state.activeBuildingId === b.id;
       const hovered = state.hoveredBuildingId === b.id;
-      const rooftop = drawExtrudedBuilding25D(ctx, basePts, b, bStyle, { active, hovered, colorSeed: it.idx });
+      const rooftop = drawExtrudedBuilding25D(ctx, basePts, b, bStyle, { active, hovered, colorSeed: idx });
 
       let rcx = 0;
       let rcy = 0;
-      for (const p of rooftop) {
-        rcx += p.x;
-        rcy += p.y;
+      for (let k = 0; k < rooftop.length; k++) {
+        rcx += rooftop[k].x;
+        rcy += rooftop[k].y;
       }
       rcx /= rooftop.length;
       rcy /= rooftop.length;
@@ -562,26 +733,29 @@ export class GlobeVillageRenderer {
           active ||
           hovered ||
           (state.showLandmarkLabels && proj.zoom >= 1.45) ||
-          (proj.zoom >= 2.55 && b.role !== 'residential');
+          (proj.zoom >= 2.75 && b.role !== 'residential');
         if (showLabel) {
           labelQueue.push({ b, x: rcx, y: rcy - 11, active: active || hovered });
         }
       }
     }
 
-    // Soft storybook pill labels above rooftops with collision avoidance
     labelQueue.sort((a, b) => Number(b.active) - Number(a.active) || b.b.area - a.b.area);
     const placed: Array<{ l: number; r: number; t: number; b: number }> = [];
     for (const lbl of labelQueue) {
       const shortName = lbl.b.name!.length > 26 ? `${lbl.b.name!.slice(0, 25)}…` : lbl.b.name!;
-      ctx.font = `${lbl.active ? '800' : '700'} 10px system-ui, sans-serif`;
-      const halfW = ctx.measureText(shortName).width * 0.5 + 9;
+      const font = `${lbl.active ? '800' : '700'} 10px system-ui, sans-serif`;
+      const halfW = measureCachedTextWidth(ctx, font, shortName) * 0.5 + 9;
       const box = { l: lbl.x - halfW, r: lbl.x + halfW, t: lbl.y - 10, b: lbl.y + 10 };
       if (!lbl.active && placed.some((p) => box.l < p.r && box.r > p.l && box.t < p.b && box.b > p.t)) {
         continue;
       }
       placed.push(box);
-      this.drawPillLabel(ctx, shortName, lbl.x, lbl.y, pal, lbl.active ? '#f59e0b' : 'rgba(130, 112, 86, 0.35)', lbl.active);
+      if (lbl.active) {
+        this.drawPillLabel(ctx, shortName, lbl.x, lbl.y, pal, '#f59e0b', true);
+      } else {
+        drawCartographicHaloLabel(ctx, shortName, lbl.x, lbl.y, pal.isDark, false);
+      }
     }
 
     return out;
@@ -623,7 +797,7 @@ export class GlobeVillageRenderer {
         const { hitR } = drawRealTrafficSignal(ctx, pt.x, pt.y, proj.zoom, now, active || hovered);
         out.push({ landmark: lm, x: pt.x, y: pt.y - 10, radius: hitR });
         if (active || hovered || state.showLandmarkLabels || proj.zoom >= 2.2) {
-          this.drawPillLabel(ctx, '🚦 Светофор', pt.x, pt.y - 29, pal, lm.accentColor, active || hovered);
+          drawCartographicHaloLabel(ctx, '🚦 Светофор', pt.x, pt.y + 15, pal.isDark, active || hovered);
         }
         continue;
       }
@@ -712,16 +886,27 @@ export class GlobeVillageRenderer {
   ): ProjectedVillageArchetype[] {
     const out: ProjectedVillageArchetype[] = [];
     ctx.save();
-    for (let i = 0; i < ALEX_ARCHETYPES.length; i++) {
-      const arch = ALEX_ARCHETYPES[i];
+    for (let i = 0; i < state.archetypeStates.length; i++) {
+      const st = state.archetypeStates[i];
+      const arch = st.archetype;
       const active = state.activeArchetypeId === arch.id;
       const hovered = state.hoveredArchetypeId === arch.id;
+      if (!st.visibleOnMap && !active) continue;
       if (arch.stealth && !state.foresterRevealed && !active && !hovered) continue;
-      const pt = projectVillageLonLat(proj, arch.lon, arch.lat);
-      const bob = Math.sin(now * 0.0028 + i * 1.1) * 1.8;
-      const y = pt.y - 14 + bob;
-      const r = active ? 15 : hovered ? 14 : 12.5;
-      out.push({ archetype: arch, x: pt.x, y, radius: r + 4 });
+
+      const pt = projectVillageLonLat(proj, st.lon, st.lat);
+      const excited = st.mood === 'hot' || st.mood === 'alert';
+      const y = pt.y - 14;
+      const r = active ? 15.5 : hovered ? 14.5 : excited ? 13.5 : 12;
+      out.push({ state: st, x: pt.x, y, radius: r + 5 });
+
+      if (active || excited) {
+        const ringPulse = 4 + (0.5 + 0.5 * Math.sin(now * 0.003 + i)) * 5;
+        ctx.beginPath();
+        ctx.arc(pt.x, y, r + ringPulse, 0, Math.PI * 2);
+        ctx.fillStyle = st.mood === 'alert' ? 'rgba(239, 68, 68, 0.24)' : `${arch.accentColor}30`;
+        ctx.fill();
+      }
 
       ctx.beginPath();
       ctx.ellipse(pt.x, pt.y + 1, 6.5, 2.8, 0, 0, Math.PI * 2);
@@ -732,8 +917,8 @@ export class GlobeVillageRenderer {
       ctx.arc(pt.x, y, r, 0, Math.PI * 2);
       ctx.fillStyle = pal.pillBg;
       ctx.fill();
-      ctx.strokeStyle = arch.accentColor;
-      ctx.lineWidth = active || hovered ? 2.6 : 2;
+      ctx.strokeStyle = st.mood === 'alert' ? '#ef4444' : arch.accentColor;
+      ctx.lineWidth = active || hovered || excited ? 2.6 : 2;
       ctx.stroke();
 
       ctx.font = '13px system-ui, sans-serif';
@@ -741,8 +926,10 @@ export class GlobeVillageRenderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(arch.emoji, pt.x, y + 0.5);
 
-      if (active || hovered || proj.zoom <= 1.8) {
-        this.drawPillLabel(ctx, arch.name, pt.x, y - r - 9, pal, arch.accentColor, active || hovered);
+      if (active || hovered || excited || proj.zoom <= 1.75) {
+        const pinName = arch.curatorName ?? arch.name;
+        const label = excited && !hovered ? `${pinName} · ${st.statusBadge}` : pinName;
+        this.drawPillLabel(ctx, label, pt.x, y - r - 9, pal, st.mood === 'alert' ? '#ef4444' : arch.accentColor, active || hovered || excited);
       }
     }
     ctx.restore();
@@ -763,8 +950,7 @@ export class GlobeVillageRenderer {
       const base = projectVillageLonLat(proj, pin.lon, pin.lat);
       const active = state.activePinId === pin.id;
       const hovered = state.hoveredPinId === pin.id;
-      const bounce = active ? Math.abs(Math.sin(now * 0.0055)) * 6 : Math.sin(now * 0.0025 + i) * 1.2;
-      const headY = base.y - 24 - bounce;
+      const headY = base.y - 24;
       const r = active ? 14 : hovered ? 13 : 11.5;
       out.push({
         pin,
@@ -829,7 +1015,7 @@ export class GlobeVillageRenderer {
     ctx.restore();
   }
 
-  private drawPillLabel(
+  private readonly drawPillLabel = (
     ctx: CanvasRenderingContext2D,
     text: string,
     x: number,
@@ -837,10 +1023,11 @@ export class GlobeVillageRenderer {
     pal: WatercolorVillagePalette,
     border: string,
     bold: boolean,
-  ): void {
+  ): void => {
     ctx.save();
-    ctx.font = `${bold ? '800' : '700'} 10px system-ui, sans-serif`;
-    const w = ctx.measureText(text).width + 13;
+    const font = `${bold ? '800' : '700'} 10px system-ui, sans-serif`;
+    const w = measureCachedTextWidth(ctx, font, text) + 13;
+    ctx.font = font;
     const h = 18;
     const rx = x - w * 0.5;
     const ry = y - h * 0.5;
@@ -856,7 +1043,7 @@ export class GlobeVillageRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x, y + 0.5);
     ctx.restore();
-  }
+  };
 
   private traceRing(ctx: CanvasRenderingContext2D, proj: VillageProjector, ring: readonly VillageLonLat[]): void {
     ctx.beginPath();

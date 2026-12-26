@@ -1,0 +1,214 @@
+<div class="city-thread">
+  <!-- Thread Brief & Stats -->
+  <p class="mt-1.5 text-[10.5px] leading-snug opacity-85">{{ thread().config.summary }}</p>
+  <div class="mt-1.5 flex flex-wrap gap-1">
+    <span class="globe-tag font-bold">🟢 Открыто окон: {{ thread().openWindowsCount }}</span>
+    <span class="globe-tag">📍 Мест: {{ thread().totalPlacesCount }}</span>
+    <span class="globe-tag">💬 {{ comments().length }}</span>
+  </div>
+
+  <!-- Upcoming Events / Seasonal Harvest Windows Strip -->
+  @if (thread().events.length > 0) {
+    <div class="mt-2">
+      <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Ближайшие события и окна</p>
+      <div class="city-thread-events mt-1">
+        @for (ev of thread().events; track ev.id) {
+          <button
+            type="button"
+            class="city-event-chip"
+            [class.is-now]="ev.isNow"
+            [style.--ev-accent]="ev.accentColor"
+            (click)="onJumpById(ev.placeId)"
+            [title]="ev.description"
+          >
+            <span class="flex items-center gap-1 text-[10.5px] font-extrabold">
+              <span aria-hidden="true">{{ ev.icon }}</span>
+              <span class="truncate">{{ ev.title }}</span>
+            </span>
+            <span class="block text-[9.5px] opacity-75">
+              {{ ev.isNow ? '🟢 Сейчас · ' : '' }}{{ ev.dateLabel }}
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Thread Section Tabs -->
+  <div class="city-thread-tabs mt-2" role="tablist" aria-label="Разделы треда">
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'comments'" (click)="setTab('comments')">
+      💬 Общение
+    </button>
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'places'" (click)="setTab('places')">
+      📍 Места
+    </button>
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'gallery'" (click)="setTab('gallery')">
+      🖼️ Фото
+    </button>
+    <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'articles'" (click)="setTab('articles')">
+      📖 Статьи
+    </button>
+  </div>
+
+  <!-- TAB 1: Live Comments (Primary Live Content) -->
+  @if (activeTab() === 'comments') {
+    <form class="city-comment-form mt-2" (submit)="submitComment($event)">
+      <div class="flex gap-1">
+        <input
+          type="text"
+          class="city-input flex-1"
+          placeholder="Ваше имя (напр. Анна)"
+          [value]="authorDraft()"
+          (input)="authorDraft.set($any($event.target).value)"
+          maxlength="32"
+        />
+        @if (herbAttachOptions().length > 0) {
+          <select
+            class="city-input city-input--select"
+            [value]="attachPlaceId()"
+            (change)="attachPlaceId.set($any($event.target).value)"
+            aria-label="Привязать к точке на карте"
+          >
+            <option value="">📍 Точка…</option>
+            @for (opt of herbAttachOptions(); track opt.id) {
+              <option [value]="opt.id">{{ opt.emoji }} {{ opt.title }}</option>
+            }
+          </select>
+        }
+      </div>
+      <div class="mt-1 flex gap-1">
+        <input
+          type="text"
+          class="city-input flex-1"
+          placeholder="Поделитесь находкой или советом…"
+          [value]="commentDraft()"
+          (input)="commentDraft.set($any($event.target).value)"
+          maxlength="240"
+        />
+        <button type="submit" class="globe-pill is-accent shrink-0" [disabled]="!commentDraft().trim()">
+          Отпр.
+        </button>
+      </div>
+    </form>
+
+    <div class="mt-2 flex flex-col gap-1.5">
+      @for (c of comments(); track c.id) {
+        <article class="city-comment-item">
+          <div class="flex items-center justify-between gap-1 text-[10px]">
+            <span class="flex min-w-0 items-center gap-1 font-extrabold">
+              <span aria-hidden="true">{{ c.avatar }}</span>
+              <span class="truncate">{{ c.author }}</span>
+              <span class="city-role-badge">{{ c.roleBadge }}</span>
+            </span>
+            <span class="shrink-0 text-[9px] opacity-60">{{ c.createdAtLabel }}</span>
+          </div>
+          <p class="mt-1 text-[10.5px] leading-snug opacity-90">{{ c.text }}</p>
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
+            @if (c.placeId && c.placeLabel) {
+              <button type="button" class="city-mini-link" (click)="onJumpById(c.placeId)">
+                📍 {{ c.placeLabel }}
+              </button>
+            } @else {
+              <span></span>
+            }
+            <button
+              type="button"
+              class="city-like-btn"
+              [class.is-liked]="isLiked(c.id)"
+              (click)="toggleLike(c.id)"
+            >
+              {{ isLiked(c.id) ? '❤️' : '🤍' }} {{ c.likes }}
+            </button>
+          </div>
+        </article>
+      }
+    </div>
+  }
+
+  <!-- TAB 2: Linked Places & Harvest Windows -->
+  @if (activeTab() === 'places') {
+    <div class="mt-2 flex flex-col gap-1.5">
+      @for (p of thread().places; track p.id) {
+        <button type="button" class="city-place-row" (click)="onOpenPlace(p)">
+          @if (p.thumbnailUrl) {
+            <img [src]="p.thumbnailUrl" [alt]="p.title" class="city-place-thumb" loading="lazy" />
+          }
+          <div class="min-w-0 flex-1 text-left">
+            <div class="flex items-center gap-1 text-[11px] font-extrabold">
+              <span aria-hidden="true">{{ p.emoji }}</span>
+              <span class="truncate">{{ p.title }}</span>
+            </div>
+            <p class="truncate text-[9.5px] opacity-75">{{ p.subtitle }}</p>
+            @if (p.windowBadge) {
+              <span class="mt-0.5 inline-block text-[9.5px] font-bold" [class.text-emerald-600]="p.windowOpen">
+                {{ p.windowBadge }}
+              </span>
+            }
+          </div>
+          <span class="text-xs opacity-50">→</span>
+        </button>
+      }
+    </div>
+  }
+
+  <!-- TAB 3: Aggregated Thread Gallery -->
+  @if (activeTab() === 'gallery') {
+    @if (selectedGalleryItem(); as photo) {
+      <div class="city-gallery-preview mt-2">
+        <img [src]="photo.url" [alt]="photo.caption" class="city-gallery-preview__img" />
+        <p class="mt-1 text-[10.5px] font-semibold leading-snug">{{ photo.caption }}</p>
+        <div class="mt-1 flex items-center justify-between gap-1 text-[9.5px] opacity-75">
+          <span>📷 {{ photo.credit || 'Станичный альбом' }}</span>
+          <div class="flex gap-1">
+            @if (photo.placeId) {
+              <button type="button" class="city-mini-link" (click)="onJumpById(photo.placeId)">📍 К точке</button>
+            }
+            <button type="button" class="city-mini-link" (click)="selectedGalleryItem.set(null)">✕</button>
+          </div>
+        </div>
+      </div>
+    }
+    <div class="city-gallery-grid mt-2">
+      @for (item of thread().gallery; track item.id) {
+        <button type="button" class="city-gallery-tile" (click)="selectedGalleryItem.set(item)">
+          <img [src]="item.url" [alt]="item.caption" class="city-gallery-tile__img" loading="lazy" />
+          <span class="city-gallery-tile__cap">{{ item.placeName || item.caption }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  <!-- TAB 4: Complementary Local Articles (e.g. Чёбр, Иван-чай, Шалфей) -->
+  @if (activeTab() === 'articles') {
+    @if (activeArticle(); as art) {
+      <article class="city-article-reader mt-2">
+        <button type="button" class="city-mini-link" (click)="activeArticleId.set(null)">← К списку статей</button>
+        <img [src]="art.coverUrl" [alt]="art.title" class="city-article-cover mt-1.5" />
+        <h4 class="mt-1.5 text-xs font-extrabold leading-snug">{{ art.icon }} {{ art.title }}</h4>
+        <p class="text-[9.5px] opacity-65">{{ art.subtitle }} · ~{{ art.readMinutes }} мин чтения</p>
+        @for (sec of art.sections; track sec.heading) {
+          <div class="mt-2">
+            <h5 class="text-[10.5px] font-extrabold">{{ sec.heading }}</h5>
+            <p class="mt-0.5 text-[10.5px] leading-snug opacity-90">{{ sec.body }}</p>
+          </div>
+        }
+      </article>
+    } @else {
+      <p class="mt-1.5 text-[9.5px] opacity-65">Дополнительное чтение по местным травам и сезону</p>
+      <div class="mt-1.5 flex flex-col gap-1.5">
+        @for (art of articles(); track art.id) {
+          <button type="button" class="city-article-card" (click)="activeArticleId.set(art.id)">
+            <div class="flex items-start justify-between gap-1">
+              <span class="text-left text-[11px] font-extrabold leading-snug">{{ art.icon }} {{ art.title }}</span>
+              @if (art.isSeasonalNow) {
+                <span class="city-role-badge shrink-0">Актуально</span>
+              }
+            </div>
+            <p class="mt-0.5 text-left text-[10px] leading-snug opacity-80">{{ art.excerpt }}</p>
+            <span class="mt-1 block text-left text-[9.5px] font-bold opacity-65">Читать (~{{ art.readMinutes }} мин) →</span>
+          </button>
+        }
+      </div>
+    }
+  }
+</div>

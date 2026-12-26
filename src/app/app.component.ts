@@ -8,6 +8,13 @@ import {
   ALEX_VILLAGE_CENTER,
 } from './alexeyevskaya/data/alexeyevskaya-data';
 import {
+  SEASON_OPTIONS,
+  SEASON_PHASE_OPTIONS,
+  SeasonId,
+  SeasonPhase,
+  detectCurrentSeason,
+} from './alexeyevskaya/data/village-seasons';
+import {
   GlobeVillageViewComponent,
   VillageRenderEngine,
 } from './alexeyevskaya/map/village-view.component';
@@ -24,11 +31,17 @@ export type AlexViewScale = 'village' | 'globe-context';
 export class AppComponent {
   readonly district = ALEXEYEVSKAYA_VILLAGE_DEF;
   readonly themes = GLOBE_THEME_LIST;
+  readonly seasons = SEASON_OPTIONS;
+  readonly phases = SEASON_PHASE_OPTIONS;
   readonly pins: readonly GlobusPin[] = ALEX_DEMO_PINS;
 
+  private readonly initialSeason = detectCurrentSeason();
+
   readonly scale = signal<AlexViewScale>('village');
-  readonly engine = signal<VillageRenderEngine>('canvas');
+  readonly engine = signal<VillageRenderEngine>('maplibre');
   readonly themeId = signal<GlobusThemeId>('pastel');
+  readonly season = signal<SeasonId>(this.initialSeason.season);
+  readonly seasonPhase = signal<SeasonPhase>(this.initialSeason.phase);
   readonly showZones = signal(false);
   readonly showArchetypes = signal(true);
   readonly showLandmarkLabels = signal(false);
@@ -56,7 +69,7 @@ export class AppComponent {
       placeLabel: 'Ст. Алексеевская',
       country: 'Россия',
       title: 'Станица Алексеевская · Волгоградская область',
-      snippet: 'Приблизьте колёсиком мыши или нажмите «Открыть карту станицы», чтобы перейти к 2.5D-карте.',
+      snippet: 'Приблизьте колёсиком мыши или нажмите «Карта», чтобы открыть сезонную карту и подборки станицы.',
       emoji: '🏡',
       category: 'Станица',
       color: '#16a34a',
@@ -89,5 +102,15 @@ export class AppComponent {
 
   onSelectGlobePin(): void {
     this.scale.set('village');
+  }
+
+  cyclePhase(): void {
+    const order: SeasonPhase[] = ['early', 'mid', 'late'];
+    const idx = order.indexOf(this.seasonPhase());
+    this.seasonPhase.set(order[(idx + 1) % order.length]);
+  }
+
+  phaseLabel(): string {
+    return this.phases.find((p) => p.id === this.seasonPhase())?.label ?? 'Середина';
   }
 }

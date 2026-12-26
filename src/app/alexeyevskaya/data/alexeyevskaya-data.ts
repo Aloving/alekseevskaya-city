@@ -319,7 +319,7 @@ export const ALEX_ARCHETYPES: readonly VillageArchetypeDef[] = [
     lon: 42.1815,
     zoneIds: ['pine-forest-south'],
     stealth: true,
-    bio: 'Скрытный архетип: появляется только когда вы заходите в лес.',
+    bio: 'Скрытный знаток бора: появляется только когда вы заходите в лес.',
     activeHint: 'Наведите курсор на лесную зону, чтобы обнаружить Лесника.',
   },
   {

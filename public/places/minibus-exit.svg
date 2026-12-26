@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <defs>
+    <linearGradient id="dawn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="48%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="200" fill="url(#dawn)"/>
+  <circle cx="342" cy="56" r="26" fill="#fef08a" opacity="0.92"/>
+  <!-- Road to highway exit -->
+  <path d="M0 144 Q180 132 400 148 L400 200 L0 200 Z" fill="#475569"/>
+  <path d="M0 168 Q190 158 400 172" stroke="#f8fafc" stroke-width="3" stroke-dasharray="16 12" fill="none" opacity="0.8"/>
+  <!-- Lukoil gas station silhouette in background -->
+  <rect x="278" y="92" width="86" height="14" rx="3" fill="#dc2626"/>
+  <rect x="292" y="106" width="6" height="32" fill="#e2e8f0"/>
+  <rect x="344" y="106" width="6" height="32" fill="#e2e8f0"/>
+  <rect x="308" y="116" width="24" height="22" rx="3" fill="#ffffff"/>
+  <text x="295" y="102" font-family="system-ui, sans-serif" font-size="8.5" font-weight="800" fill="#ffffff">АЗС ЛУКОЙЛ</text>
+  <!-- Stylized minibus -->
+  <g transform="translate(52, 108)">
+    <rect x="0" y="10" width="136" height="44" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="2.5"/>
+    <path d="M104 10 L128 10 Q138 10 142 26 L142 46 Q142 54 134 54 L104 54 Z" fill="#ffffff" stroke="#0284c7" stroke-width="2.5"/>
+    <rect x="12" y="17" width="24" height="15" rx="3" fill="#bae6fd"/>
+    <rect x="42" y="17" width="24" height="15" rx="3" fill="#bae6fd"/>
+    <rect x="72" y="17" width="24" height="15" rx="3" fill="#bae6fd"/>
+    <path d="M104 17 L126 17 L134 32 L104 32 Z" fill="#38bdf8"/>
+    <rect x="0" y="37" width="142" height="6" fill="#0ea5e9"/>
+    <circle cx="32" cy="54" r="10" fill="#1e293b" stroke="#cbd5e1" stroke-width="3"/>
+    <circle cx="114" cy="54" r="10" fill="#1e293b" stroke="#cbd5e1" stroke-width="3"/>
+    <rect x="136" y="40" width="7" height="6" rx="2" fill="#fef08a"/>
+  </g>
+  <rect x="14" y="14" width="212" height="26" rx="13" fill="#ffffff" opacity="0.92"/>
+  <text x="25" y="31" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#0c4a6e">🚐 Маршрутка · 05:45 / 06:00</text>
+</svg>

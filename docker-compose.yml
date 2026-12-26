@@ -1,0 +1,23 @@
+name: alekseevskaya-city
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: alekseevskaya-city-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-alex_city}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alex_city_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-alekseevskaya_city_db}
+    ports:
+      - "${POSTGRES_PORT:-5452}:5432"
+    volumes:
+      - alekseevskaya_city_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alex_city} -d ${POSTGRES_DB:-alekseevskaya_city_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  alekseevskaya_city_pgdata:
