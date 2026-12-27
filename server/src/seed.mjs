@@ -63,6 +63,7 @@ async function loadStaticVillageData() {
       ALEX_HERB_SPOTS,
       ALEX_INFLUENCE_AREAS,
       ALEX_THEMATIC_SPOTS,
+      BUZULUK_BEACHES,
       ELECTRICIAN_POWER_NODES,
       ELECTRICIAN_POWER_LINES,
       ALEX_RUNNING_ROUTES,
@@ -340,8 +341,40 @@ export async function runSeed() {
       totalUpserts++;
     }
 
-    // 6. Herb Spots
-    for (const h of data.ALEX_HERB_SPOTS) {
+    // 5b. Buzuluk Beaches
+    for (const b of data.BUZULUK_BEACHES ?? []) {
+      await upsertPlace(client, {
+        id: b.id,
+        slug: b.id,
+        kind: 'THEMATIC_SPOT',
+        name: b.name,
+        shortLabel: b.name,
+        address: b.subtitle,
+        description: b.description,
+        emoji: b.emoji,
+        accentColor: b.accentColor,
+        photoUrl: b.photoUrl,
+        lat: b.lat,
+        lon: b.lon,
+        services: [...b.tags],
+        tips: b.bestTime,
+        archetypeIds: ['beachgoer'],
+        linkedLayers: ['beaches'],
+        metadata: { waterHint: b.waterHint, shoreType: b.shoreType },
+        externalSource: 'MANUAL',
+      });
+      totalUpserts++;
+    }
+
+    // 6. Herb, Mushroom & Forest Trail Spots
+    for (const h of data.ALL_NATURE_FORAGING_SPOTS ?? data.ALEX_HERB_SPOTS) {
+      const parentArch = h.parentArchetypeId ?? 'herbalist';
+      const layer =
+        parentArch === 'mushroomer'
+          ? 'mushrooms'
+          : parentArch === 'forester'
+            ? 'forest-trails'
+            : 'herbs';
       await upsertPlace(client, {
         id: h.id,
         slug: h.id,
@@ -355,8 +388,8 @@ export async function runSeed() {
         lat: h.lat,
         lon: h.lon,
         tips: h.tips,
-        archetypeIds: ['herbalist'],
-        linkedLayers: ['herbs'],
+        archetypeIds: [parentArch],
+        linkedLayers: [layer],
         metadata: {
           herb: h.herb,
           months: [...h.months],
@@ -527,14 +560,15 @@ export async function runSeed() {
 
     // 12. Place & Thread Media Galleries
     let mediaOrder = 0;
-    for (const h of data.ALEX_HERB_SPOTS) {
+    for (const h of data.ALL_NATURE_FORAGING_SPOTS ?? data.ALEX_HERB_SPOTS) {
+      const parentArch = h.parentArchetypeId ?? 'herbalist';
       for (const item of h.gallery) {
         await client.query(
           `INSERT INTO place_media (id, place_id, archetype_id, url, caption, credit, season, sort_order)
-           VALUES ($1, $2, 'herbalist', $3, $4, $5, $6, $7)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (id) DO UPDATE SET
              url = EXCLUDED.url, caption = EXCLUDED.caption, credit = EXCLUDED.credit, season = EXCLUDED.season`,
-          [item.id, h.id, item.url, item.caption, item.credit ?? null, item.season ? toUpperSeason(item.season) : null, mediaOrder++],
+          [item.id, h.id, parentArch, item.url, item.caption, item.credit ?? null, item.season ? toUpperSeason(item.season) : null, mediaOrder++],
         );
         totalUpserts++;
       }
@@ -704,7 +738,13 @@ export async function runSeed() {
            name = EXCLUDED.name, badge_text = EXCLUDED.badge_text, points_geojson = EXCLUDED.points_geojson, updated_at = NOW()`,
         [
           r.id,
-          r.layer === 'tech-repair' ? 'TECH_REPAIR' : 'RUNNING',
+          r.layer === 'tech-repair'
+            ? 'TECH_REPAIR'
+            : r.layer === 'grazing'
+              ? 'GRAZING'
+              : r.layer === 'construction'
+                ? 'CONSTRUCTION'
+                : 'RUNNING',
           r.layer,
           r.name,
           r.badgeText,
@@ -743,7 +783,7 @@ export async function runSeed() {
            )
            ON CONFLICT (id) DO UPDATE SET
              title = EXCLUDED.title, subtitle = EXCLUDED.subtitle, excerpt = EXCLUDED.excerpt,
-             sections = EXCLUDED.sections, seasons = EXCLUDED.seasons, updated_at = NOW()`,
+             cover_url = EXCLUDED.cover_url, sections = EXCLUDED.sections, seasons = EXCLUDED.seasons, updated_at = NOW()`,
           [
             art.id,
             art.id,
@@ -908,18 +948,18 @@ export async function runSeed() {
         dateLabel: '1–8 янв',
       },
       {
-        id: 'bus-bank-atm',
-        kind: 'ALERT',
+        id: 'bus-winter-school-holidays',
+        kind: 'EVENT',
         isPinned: true,
-        title: 'Банкомат на профилактике с 14:00 до 16:00',
-        body: 'Плановое обслуживание терминала в отделении на Советском пер., 35. Безналичная оплата в магазинах работает штатно.',
-        icon: '🏦',
-        accentColor: '#f59e0b',
+        title: 'Зимние школьные каникулы: 31 дек – 10 янв',
+        body: 'По графику Минпросвещения РФ: 11 дней отдыха (последний учебный день — 30 декабря, выход в Алексеевскую СОШ — 11 января). Доп. каникулы первоклассников: 15–21 февраля.',
+        icon: '🎒',
+        accentColor: '#8b5cf6',
         source: 'ORGANIZATION',
-        sourceLabel: 'Банк «Пойдём»',
-        placeId: 'shop-hoztovary',
-        seasons: ['WINTER', 'SPRING', 'SUMMER', 'AUTUMN'],
-        dateLabel: 'Сегодня · 14:00–16:00',
+        sourceLabel: 'Алексеевская СОШ · Каникулы',
+        placeId: 'b263386937',
+        seasons: ['WINTER'],
+        dateLabel: '31 дек – 10 янв',
       },
       {
         id: 'bus-crb-duty',

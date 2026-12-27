@@ -102,7 +102,7 @@ export function buildVillagePlacesCatalog(nowDate = new Date()): readonly Villag
       entries.push({
         id: linkedShop.id,
         kind: 'shop',
-        category: linkedShop.category === 'pharmacy' ? 'social' : 'shop',
+        category: linkedShop.category === 'pharmacy' || linkedShop.category === 'medical' || linkedShop.category === 'vet' ? 'social' : 'shop',
         name: linkedShop.name,
         subtitle: `${status.badge} · ${linkedShop.addr}`,
         icon: linkedShop.icon,
@@ -142,7 +142,7 @@ export function buildVillagePlacesCatalog(nowDate = new Date()): readonly Villag
     entries.push({
       id: shop.id,
       kind: 'shop',
-      category: shop.category === 'pharmacy' ? 'social' : 'shop',
+      category: shop.category === 'pharmacy' || shop.category === 'medical' || shop.category === 'vet' ? 'social' : 'shop',
       name: shop.name,
       subtitle: `${status.badge} · ${shop.addr}`,
       icon: shop.icon,

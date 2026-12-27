@@ -5,7 +5,7 @@ import {
 } from '../data/alexeyevskaya-data';
 import { VillageRealBuilding, pointInLonLatRing } from '../data/alexeyevskaya-geometry';
 import { EvaluatedArchetypeState } from '../data/archetype-reactions';
-import { HerbSpotDef, InfluenceLayerId, PowerNodeDef, SeasonalEventDef, ThematicSpotDef } from '../data/archetypes-layers';
+import { BeachCardDef, HerbSpotDef, InfluenceLayerId, PowerNodeDef, SeasonalEventDef, ThematicSpotDef } from '../data/archetypes-layers';
 import { VillageFishingSpot } from '../data/fishing-spots';
 import { ShopOpenStatus, VillageShopDef } from '../data/shops-catalog';
 import { SeasonId } from '../data/village-seasons';
@@ -41,6 +41,8 @@ export type VillageSelectedEntity =
   | { readonly kind: 'herb'; readonly herb: HerbSpotDef }
   | { readonly kind: 'minibus'; readonly stop: MinibusStopDef }
   | { readonly kind: 'event'; readonly event: SeasonalEventDef }
+  | { readonly kind: 'events-hub' }
+  | { readonly kind: 'beach'; readonly beach: BeachCardDef }
   | { readonly kind: 'power'; readonly node: PowerNodeDef }
   | { readonly kind: 'building'; readonly building: VillageRealBuilding }
   | { readonly kind: 'landmark'; readonly landmark: VillageLandmarkDef }

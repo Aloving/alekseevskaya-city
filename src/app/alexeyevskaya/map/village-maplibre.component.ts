@@ -2,9 +2,11 @@ import {
   AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef,
   NgZone, effect, inject, input, output, signal, viewChild,
 } from '@angular/core';
+import { CITY_MAP_PACK } from '@city-map-core';
+import { ALEXEYEVSKAYA_MAP_PACK } from '@map-pack-alekseevskaya';
 import { GeoJSONSource, Map as MaplibreMap } from 'maplibre-gl';
 import {
-  ALEX_VILLAGE_CENTER, ALEX_ZONES,
+  ALEX_ZONES,
 } from '../data/alexeyevskaya-data';
 import { ALEX_BUILDING_BY_ID } from '../data/alexeyevskaya-geometry';
 import { EvaluatedArchetypeState } from '../data/archetype-reactions';
@@ -46,12 +48,18 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
   private readonly fxCanvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('weatherFxCanvas');
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly mapPack = inject(CITY_MAP_PACK, { optional: true }) ?? ALEXEYEVSKAYA_MAP_PACK;
 
   private map: MaplibreMap | null = null;
   private styleLoaded = false;
   private currentStyleKey = '';
   private lastBuildingsKey = '';
   private lastResidentialKey = '';
+  private lastLayersGeoKey = '';
+  private lastFocusedGeoKey = '';
+  private lastArchLandmarksKey = '';
+  private lastArcsGeoKey = '';
+  private lastPaintSyncKey = '';
   private lastCameraGeoEmit = 0;
   private lastCameraGeoKey = '';
   private readonly overlay = new VillageHybridOverlayRenderer();
@@ -72,8 +80,10 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
   readonly activeArchetypeId = input<string | null>(null);
   readonly activeBuildingId = input<string | null>(null);
   readonly activeEntityId = input<string | null>(null);
+  readonly focusedBuildingIds = input<ReadonlySet<string> | null>(null);
   readonly selectedCallout = input<CalloutTarget | null>(null);
   readonly minibusReplayStartMs = input<number | null>(null);
+  readonly virtualDate = input<Date>(new Date());
   readonly showZones = input(false);
   readonly showArchetypes = input(true);
   readonly showLandmarkLabels = input(false);
@@ -87,18 +97,18 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
   readonly pickGeo = output<{ lat: number; lon: number; clientX: number; clientY: number }>();
   readonly activePinPosition = output<GlobePinAnchorPos | null>();
   readonly cameraGeo = output<{ lat: number; lon: number }>();
-  readonly focusDetached = output<void>();
+  readonly focusDetachedChange = output<boolean>();
   readonly fallbackToCanvas = output<void>();
 
   readonly offlineNotice = signal(false);
   readonly webglUnavailable = signal(false);
   readonly mapLoading = signal(true);
   readonly isTilted = signal(false);
+  readonly bearing = signal(0);
 
-  private focusLocked = false;
-  private dragGuardStart: { x: number; y: number } | null = null;
-  private dragGuardUnlocked = false;
   private destroyed = false;
+  private isProgrammaticMove = false;
+  private lastDetachedEmitted = false;
   private hoverIntentTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingHoverKey: string | null = null;
   private emittedHoverKey: string | null = null;
@@ -115,18 +125,32 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       }
     });
 
-    // Lock gentle magnetic focus whenever a callout is opened
+    // Reset detached indicator whenever the selected callout changes
     effect(() => {
-      const hasCallout = this.selectedCallout() !== null;
-      this.focusLocked = hasCallout;
-      this.dragGuardStart = null;
-      this.dragGuardUnlocked = false;
+      this.selectedCallout();
+      this.lastDetachedEmitted = false;
     });
 
-    // Update live GeoJSON sources immediately when layers/building selection/arcs/mode change
+    // 1. WebGL GeoJSON & paint sync — ONLY reacts to true map-layer inputs (eliminates sidebar switch WebGL stalls!)
     effect(() => {
       this.activeLayers();
       this.season();
+      this.theme();
+      this.activeBuildingId();
+      this.focusedBuildingIds();
+      this.showZones();
+      this.buildingMode();
+      this.arcs();
+      this.activePinId();
+      if (this.map && this.styleLoaded) {
+        this.syncOverlayLayers();
+        this.emitActivePinPos();
+      }
+      this.overlayScheduleFn?.();
+    });
+
+    // 2. Canvas2D overlay redraw trigger — zero WebGL calls on hover/clock/archetype/callout changes!
+    effect(() => {
       this.weather();
       this.showTraffic();
       this.showWeatherFx();
@@ -134,19 +158,11 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       this.showLandmarkLabels();
       this.archetypeStates();
       this.pins();
-      this.arcs();
-      this.activePinId();
       this.activeArchetypeId();
-      this.activeBuildingId();
       this.activeEntityId();
       this.selectedCallout();
       this.minibusReplayStartMs();
-      this.showZones();
-      this.buildingMode();
-      if (this.map && this.styleLoaded) {
-        this.syncOverlayLayers();
-        this.emitActivePinPos();
-      }
+      this.virtualDate();
       this.overlayScheduleFn?.();
     });
   }
@@ -190,11 +206,21 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
     });
   }
 
+  resetNorth(): void {
+    if (!this.map) return;
+    this.map.easeTo({
+      bearing: 0,
+      pitch: this.isTilted() ? 42 : 0,
+      duration: 360,
+    });
+  }
+
   resetCamera(): void {
+    const cam = this.mapPack.camera;
     this.isTilted.set(false);
     this.map?.flyTo({
-      center: [ALEX_VILLAGE_CENTER.lon + 0.001, ALEX_VILLAGE_CENTER.lat + 0.0008],
-      zoom: 14.1,
+      center: [cam.initialCenter[0], cam.initialCenter[1]],
+      zoom: cam.initialZoom,
       pitch: 0,
       bearing: 0,
       padding: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -202,20 +228,47 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
     });
   }
 
-  flyToLatLon(lat: number, lon: number, zoom = 15.6, withCallout = false): void {
-    if (!this.map) return;
+  private computeCalloutPadding(alignRight: boolean): { top: number; bottom: number; left: number; right: number } {
     const isMobile = window.innerWidth <= 820 || window.innerHeight <= 500;
+    if (isMobile) {
+      return { top: 20, bottom: alignRight ? 185 : 20, left: 0, right: 0 };
+    }
+    if (!alignRight) {
+      return { top: 0, bottom: 0, left: 24, right: 24 };
+    }
+    // Mirror `.city-detail-card` desktop placement so wide monitors keep card + marker close & balanced
+    const hostW = this.mapHostRef().nativeElement.clientWidth || window.innerWidth;
+    const cardRightGap = Math.max(16, Math.min(240, Math.round((hostW - 1140) * 0.45)));
+    const cardWidth = 368;
+    const leftPad = this.sidebarOpen() ? 276 : 24;
+    return { top: 0, bottom: 0, left: leftPad, right: Math.min(Math.round(hostW * 0.56), cardWidth + cardRightGap + 24) };
+  }
+
+  flyToLatLon(
+    lat: number,
+    lon: number,
+    zoom = 15.6,
+    withCallout = false,
+    opts?: { keepZoom?: boolean; duration?: number },
+  ): void {
+    if (!this.map) return;
     const alignRight = withCallout || this.selectedCallout() !== null;
-    this.focusLocked = alignRight;
-    this.dragGuardUnlocked = false;
-    this.map.flyTo({
+    const padding = this.computeCalloutPadding(alignRight);
+    const currentZoom = this.map.getZoom();
+    // Avoid jarring zoom-out/zoom-in bounce: use smooth cubic easeTo and optionally preserve user zoom
+    const targetZoom = opts?.keepZoom
+      ? currentZoom
+      : Math.max(13.2, Math.min(17.2, zoom));
+    this.isProgrammaticMove = true;
+    this.lastDetachedEmitted = false;
+    this.ngZone.run(() => this.focusDetachedChange.emit(false));
+    this.map.easeTo({
       center: [lon, lat],
-      zoom,
-      pitch: this.isTilted() ? 48 : 0,
-      padding: isMobile
-        ? { top: 20, bottom: 180, left: 0, right: 0 }
-        : { top: 0, bottom: 0, left: 24, right: alignRight ? 378 : 24 },
-      duration: 580,
+      zoom: targetZoom,
+      pitch: this.isTilted() ? 46 : 0,
+      padding,
+      duration: opts?.duration ?? (opts?.keepZoom ? 560 : 640),
+      easing: (t) => 1 - Math.pow(1 - t, 3),
     });
   }
 
@@ -239,21 +292,22 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
     this.ngZone.runOutsideAngular(() => {
       let map: MaplibreMap;
       try {
+        const cam = this.mapPack.camera;
         map = new MaplibreMap({
           container: this.mapHostRef().nativeElement,
           style,
-          center: [ALEX_VILLAGE_CENTER.lon + 0.001, ALEX_VILLAGE_CENTER.lat + 0.0008],
-          zoom: 14.1,
-          minZoom: 12.1,
-          maxZoom: 18.2,
+          center: [cam.initialCenter[0], cam.initialCenter[1]],
+          zoom: cam.initialZoom,
+          minZoom: cam.minZoom,
+          maxZoom: cam.maxZoom,
           maxBounds: [
-            [42.11, 50.235],
-            [42.265, 50.345],
+            [cam.maxBounds[0][0], cam.maxBounds[0][1]],
+            [cam.maxBounds[1][0], cam.maxBounds[1][1]],
           ],
           pitch: 0,
           bearing: 0,
-          canvasContextAttributes: { antialias: false, powerPreference: 'low-power' },
-          pixelRatio: Math.min(window.devicePixelRatio || 1, 1.25),
+          canvasContextAttributes: { antialias: true, powerPreference: 'default' },
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
           fadeDuration: 120,
           attributionControl: false,
         });
@@ -268,37 +322,6 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       }
       this.map = map;
 
-      // Magnetic focus lock: require deliberate >36px drag effort to detach from the focused callout point
-      const hostEl = this.mapHostRef().nativeElement;
-      const MAGNET_THRESHOLD_PX = 36;
-      const onCaptureDown = (ev: PointerEvent): void => {
-        if (!this.focusLocked || ev.button !== 0) return;
-        this.dragGuardStart = { x: ev.clientX, y: ev.clientY };
-        this.dragGuardUnlocked = false;
-      };
-      const onCaptureMove = (ev: PointerEvent): void => {
-        if (!this.focusLocked || !this.dragGuardStart || this.dragGuardUnlocked) return;
-        const dist = Math.hypot(ev.clientX - this.dragGuardStart.x, ev.clientY - this.dragGuardStart.y);
-        if (dist < MAGNET_THRESHOLD_PX) {
-          ev.stopPropagation();
-        } else {
-          this.dragGuardUnlocked = true;
-          this.focusLocked = false;
-          this.ngZone.run(() => this.focusDetached.emit());
-        }
-      };
-      const onCaptureUp = (): void => {
-        this.dragGuardStart = null;
-      };
-      hostEl.addEventListener('pointerdown', onCaptureDown, true);
-      window.addEventListener('pointermove', onCaptureMove, true);
-      window.addEventListener('pointerup', onCaptureUp, true);
-      this.destroyRef.onDestroy(() => {
-        hostEl.removeEventListener('pointerdown', onCaptureDown, true);
-        window.removeEventListener('pointermove', onCaptureMove, true);
-        window.removeEventListener('pointerup', onCaptureUp, true);
-      });
-
       map.on('load', () => {
         this.styleLoaded = true;
         const baseKey = `${this.season()}:${this.theme().isDark}`;
@@ -309,6 +332,9 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         this.emitCameraGeo(true);
         this.overlayScheduleFn?.();
       });
+      map.on('dragstart', () => {
+        this.isProgrammaticMove = false;
+      });
       map.on('movestart', () => {
         this.cancelHoverIntent(true);
         this.overlayScheduleFn?.();
@@ -316,10 +342,32 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       map.on('move', () => {
         this.overlayScheduleFn?.();
         if (this.activePinId()) this.emitActivePinPos();
+        const b = Math.round(map.getBearing());
+        if (b !== this.bearing()) {
+          this.ngZone.run(() => this.bearing.set(b));
+        }
       });
       map.on('moveend', () => {
         this.overlayScheduleFn?.();
         this.emitCameraGeo(true);
+        if (this.isProgrammaticMove) {
+          this.isProgrammaticMove = false;
+          return;
+        }
+        const callout = this.selectedCallout();
+        if (!callout) return;
+        const pt = map.project([callout.lon, callout.lat]);
+        const el = this.mapHostRef().nativeElement;
+        const w = el.clientWidth || window.innerWidth;
+        const h = el.clientHeight || window.innerHeight;
+        // Consider detached when the focused marker drifts out of the unobstructed map viewport
+        const leftBound = this.sidebarOpen() && w > 640 ? 264 : 48;
+        const rightBound = w > 820 ? Math.max(leftBound + 120, w - 380) : w - 48;
+        const detached = pt.x < leftBound || pt.x > rightBound || pt.y < 48 || pt.y > h - 48;
+        if (detached !== this.lastDetachedEmitted) {
+          this.lastDetachedEmitted = detached;
+          this.ngZone.run(() => this.focusDetachedChange.emit(detached));
+        }
       });
       map.on('mouseout', () => {
         this.cancelHoverIntent(true);
@@ -352,8 +400,8 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         // 2. Hero/named buildings always clickable; background residential houses clickable only on detail zoom >= 15.5
         const detailZoom = map.getZoom() >= 15.5;
         const candidateLayers = detailZoom
-          ? ['alex-arch-landmarks-3d', 'alex-hero-buildings-3d', 'alex-residential-3d', 'alex-residential-2d']
-          : ['alex-arch-landmarks-3d', 'alex-hero-buildings-3d'];
+          ? ['alex-focused-buildings-3d', 'alex-arch-landmarks-3d', 'alex-hero-buildings-3d', 'alex-residential-3d', 'alex-residential-2d']
+          : ['alex-focused-buildings-3d', 'alex-arch-landmarks-3d', 'alex-hero-buildings-3d'];
         const buildingLayers = candidateLayers.filter(
           (lid) => Boolean(map.getLayer(lid)) && map.getLayoutProperty(lid, 'visibility') !== 'none',
         );
@@ -376,14 +424,30 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         }
       });
 
-      // Lightweight hover: ONLY overlay markers & ~43 hero buildings (never ~3,180 residential houses)
-      // with a 220ms hover-intent delay so passing the cursor over the map never flashes popups or runs Angular CD.
-      let lastHoverQueryMs = 0;
+      // Smooth zero-lag hover: stable marker-anchored popovers + cursor deadband so moving over dense close-zoom pins triggers ZERO repeated Angular CD
+      let lastOverlayHoverMs = 0;
+      let lastBuildingHoverMs = 0;
+      let lastMoveX = -999;
+      let lastMoveY = -999;
+      let cachedHostRect: DOMRect | null = null;
+      let cachedRectAt = 0;
+      const getHostRect = (nowMs: number): DOMRect => {
+        if (!cachedHostRect || nowMs - cachedRectAt > 1200) {
+          cachedHostRect = this.mapHostRef().nativeElement.getBoundingClientRect();
+          cachedRectAt = nowMs;
+        }
+        return cachedHostRect;
+      };
       map.on('mousemove', (ev) => {
         if (map.isMoving() || map.isZooming()) return;
         const nowMs = performance.now();
-        if (nowMs - lastHoverQueryMs < 60) return;
-        lastHoverQueryMs = nowMs;
+        if (nowMs - lastOverlayHoverMs < 50) return;
+        const dx = ev.point.x - lastMoveX;
+        const dy = ev.point.y - lastMoveY;
+        if (dx * dx + dy * dy < 9) return;
+        lastMoveX = ev.point.x;
+        lastMoveY = ev.point.y;
+        lastOverlayHoverMs = nowMs;
         if (this.isPickMode()) {
           map.getCanvas().style.cursor = 'crosshair';
           this.cancelHoverIntent(true);
@@ -393,14 +457,18 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         if (hitOverlay) {
           map.getCanvas().style.cursor = 'pointer';
           const key = `ov:${hitOverlay.tip.title}`;
+          // Anchor tooltip directly to the marker's stable screen coordinates so pointer jitter never causes re-renders or lag
+          const rect = getHostRect(nowMs);
           this.scheduleHoverTip(key, {
             ...hitOverlay.tip,
-            x: ev.originalEvent.clientX,
-            y: ev.originalEvent.clientY,
-          });
+            x: Math.round(rect.left + hitOverlay.x),
+            y: Math.round(rect.top + hitOverlay.y - hitOverlay.r),
+          }, 95);
           return;
         }
-        const heroLayers = ['alex-arch-landmarks-3d', 'alex-hero-buildings-3d'].filter(
+        if (nowMs - lastBuildingHoverMs < 130) return;
+        lastBuildingHoverMs = nowMs;
+        const heroLayers = ['alex-focused-buildings-3d', 'alex-arch-landmarks-3d', 'alex-hero-buildings-3d'].filter(
           (lid) => Boolean(map.getLayer(lid)) && map.getLayoutProperty(lid, 'visibility') !== 'none',
         );
         if (heroLayers.length > 0) {
@@ -416,13 +484,15 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
                 b.role === 'civic' ? '🏛️' :
                 b.role === 'culture' ? '🎭' :
                 b.role === 'shop' ? '🏪' : '🏠';
+              const rect = getHostRect(nowMs);
+              const bPt = map.project([b.cx, b.cy]);
               this.scheduleHoverTip(`b:${b.id}`, {
                 icon: roleIcon,
                 title: b.name || 'Главное здание',
                 subtitle: b.addr || `Площадь ~${b.area} м²`,
-                x: ev.originalEvent.clientX,
-                y: ev.originalEvent.clientY,
-              });
+                x: Math.round(rect.left + bPt.x),
+                y: Math.round(rect.top + bPt.y - 12),
+              }, 220);
               return;
             }
           }
@@ -453,6 +523,11 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       const baseKey = `${season}:${this.theme().isDark}`;
       this.lastBuildingsKey = baseKey;
       this.lastResidentialKey = this.buildingMode() === 'hero-only' ? 'empty' : baseKey;
+      this.lastLayersGeoKey = '';
+      this.lastFocusedGeoKey = '';
+      this.lastArchLandmarksKey = '';
+      this.lastArcsGeoKey = '';
+      this.lastPaintSyncKey = '';
       this.syncOverlayLayers();
       this.overlayScheduleFn?.();
     });
@@ -464,53 +539,101 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
     const layers = this.activeLayers();
     const s = this.season();
 
-    if (map.getLayer('alex-zones-fill')) {
-      map.setPaintProperty('alex-zones-fill', 'fill-opacity', this.showZones() ? 0.18 : 0);
-      map.setPaintProperty('alex-zones-line', 'line-width', this.showZones() ? 2 : 0);
-    }
     const activeId = this.activeBuildingId() ?? '';
+    const focusedIds = this.focusedBuildingIds();
     const mode = this.buildingMode();
     const isDark = this.theme().isDark;
-    const colorExpr = ['case', ['==', ['get', 'id'], activeId], '#f59e0b', ['get', 'color']];
+    const showZones = this.showZones();
+    const focusedSig = focusedIds === null ? 'null' : Array.from(focusedIds).sort().join(',');
+    const paintKey = `${activeId}|${focusedIds !== null ? 1 : 0}|${mode}|${isDark ? 1 : 0}|${showZones ? 1 : 0}`;
 
-    if (map.getLayer('alex-hero-buildings-3d')) {
-      map.setPaintProperty('alex-hero-buildings-3d', 'fill-extrusion-color', colorExpr);
+    if (this.lastPaintSyncKey !== paintKey) {
+      this.lastPaintSyncKey = paintKey;
+      const colorExpr = ['case', ['==', ['get', 'id'], activeId], '#f59e0b', ['get', 'color']];
+
+      if (map.getLayer('alex-zones-fill')) {
+        map.setPaintProperty('alex-zones-fill', 'fill-opacity', showZones ? 0.18 : 0);
+        map.setPaintProperty('alex-zones-line', 'line-width', showZones ? 2 : 0);
+      }
+
+      if (map.getLayer('alex-collection-veil')) {
+        map.setPaintProperty('alex-collection-veil', 'fill-color', isDark ? '#0f172a' : '#ffffff');
+        map.setPaintProperty(
+          'alex-collection-veil',
+          'fill-opacity',
+          focusedIds !== null ? (isDark ? 0.44 : 0.48) : 0,
+        );
+      }
+
+      if (map.getLayer('alex-hero-buildings-3d')) {
+        map.setPaintProperty('alex-hero-buildings-3d', 'fill-extrusion-color', colorExpr);
+        map.setPaintProperty('alex-hero-buildings-3d', 'fill-extrusion-opacity', isDark ? 0.88 : 0.92);
+        map.setPaintProperty('alex-hero-buildings-3d', 'fill-extrusion-height', ['get', 'height']);
+      }
+      if (map.getLayer('alex-arch-landmarks-3d')) {
+        map.setPaintProperty('alex-arch-landmarks-3d', 'fill-extrusion-opacity', 0.97);
+      }
+      if (map.getLayer('alex-focused-buildings-3d')) {
+        map.setPaintProperty('alex-focused-buildings-3d', 'fill-extrusion-color', colorExpr);
+      }
+      if (map.getLayer('alex-residential-2d')) {
+        map.setLayoutProperty('alex-residential-2d', 'visibility', mode === 'all-3d' ? 'none' : 'visible');
+        map.setPaintProperty('alex-residential-2d', 'fill-color', colorExpr);
+        map.setPaintProperty(
+          'alex-residential-2d',
+          'fill-opacity',
+          mode === 'hero-only'
+            ? ['interpolate', ['linear'], ['zoom'], 14.2, 0, 15.2, isDark ? 0.2 : 0.17]
+            : ['interpolate', ['linear'], ['zoom'], 13.6, 0.14, 14.6, isDark ? 0.36 : 0.32, 15.4, 0.2, 15.8, 0],
+        );
+      }
+      if (map.getLayer('alex-residential-3d')) {
+        map.setLayoutProperty('alex-residential-3d', 'visibility', mode === 'hero-only' ? 'none' : 'visible');
+        map.setLayerZoomRange('alex-residential-3d', mode === 'all-3d' ? 12.2 : 15.3, 24);
+        map.setPaintProperty('alex-residential-3d', 'fill-extrusion-color', colorExpr);
+        map.setPaintProperty(
+          'alex-residential-3d',
+          'fill-extrusion-height',
+          mode === 'all-3d'
+            ? ['get', 'height']
+            : ['interpolate', ['linear'], ['zoom'], 15.3, 0, 16.1, ['get', 'height']],
+        );
+      }
     }
-    if (map.getLayer('alex-residential-2d')) {
-      map.setLayoutProperty('alex-residential-2d', 'visibility', mode === 'all-3d' ? 'none' : 'visible');
-      map.setPaintProperty('alex-residential-2d', 'fill-color', colorExpr);
-      map.setPaintProperty(
-        'alex-residential-2d',
-        'fill-opacity',
-        mode === 'hero-only'
-          ? ['interpolate', ['linear'], ['zoom'], 14.2, 0, 15.2, isDark ? 0.2 : 0.17]
-          : ['interpolate', ['linear'], ['zoom'], 13.6, 0.14, 14.6, isDark ? 0.36 : 0.32, 15.4, 0.2, 15.8, 0],
+
+    const focusedGeoKey = `${s}|${isDark ? 1 : 0}|${focusedSig}`;
+    if (this.lastFocusedGeoKey !== focusedGeoKey) {
+      this.lastFocusedGeoKey = focusedGeoKey;
+      const focusedSrc = map.getSource('alex-focused-buildings-src') as GeoJSONSource | undefined;
+      focusedSrc?.setData(
+        (focusedIds !== null && focusedIds.size > 0
+          ? buildHeroBuildings3dGeoJson(s, isDark, focusedIds)
+          : EMPTY_GEOJSON) as Parameters<GeoJSONSource['setData']>[0],
       );
     }
-    if (map.getLayer('alex-residential-3d')) {
-      map.setLayoutProperty('alex-residential-3d', 'visibility', mode === 'hero-only' ? 'none' : 'visible');
-      map.setLayerZoomRange('alex-residential-3d', mode === 'all-3d' ? 12.2 : 15.3, 24);
-      map.setPaintProperty('alex-residential-3d', 'fill-extrusion-color', colorExpr);
-      map.setPaintProperty(
-        'alex-residential-3d',
-        'fill-extrusion-height',
-        mode === 'all-3d'
-          ? ['get', 'height']
-          : ['interpolate', ['linear'], ['zoom'], 15.3, 0, 16.1, ['get', 'height']],
+
+    const layersGeoKey = `${s}|${Array.from(layers).sort().join(',')}`;
+    if (this.lastLayersGeoKey !== layersGeoKey) {
+      this.lastLayersGeoKey = layersGeoKey;
+      const infSrc = map.getSource('alex-influence-src') as GeoJSONSource | undefined;
+      infSrc?.setData(buildInfluenceAreasGeoJson(s, layers) as Parameters<GeoJSONSource['setData']>[0]);
+      const pwrSrc = map.getSource('alex-power-src') as GeoJSONSource | undefined;
+      pwrSrc?.setData(buildPowerLinesGeoJson(layers.has('power-grid')) as Parameters<GeoJSONSource['setData']>[0]);
+      const runSrc = map.getSource('alex-running-src') as GeoJSONSource | undefined;
+      runSrc?.setData(buildRunningRoutesGeoJson(s, layers) as Parameters<GeoJSONSource['setData']>[0]);
+      const busSrc = map.getSource('alex-minibus-src') as GeoJSONSource | undefined;
+      busSrc?.setData(buildMinibusRouteGeoJson(layers.has('minibus')) as Parameters<GeoJSONSource['setData']>[0]);
+    }
+
+    const archKey = `${s}|${isDark ? 1 : 0}|${activeId}`;
+    if (this.lastArchLandmarksKey !== archKey) {
+      this.lastArchLandmarksKey = archKey;
+      const archSrc = map.getSource('alex-arch-landmarks-src') as GeoJSONSource | undefined;
+      archSrc?.setData(
+        buildArchitecturalLandmarksGeoJson(s, isDark, this.activeBuildingId()) as Parameters<GeoJSONSource['setData']>[0],
       );
     }
-    const infSrc = map.getSource('alex-influence-src') as GeoJSONSource | undefined;
-    infSrc?.setData(buildInfluenceAreasGeoJson(s, layers) as Parameters<GeoJSONSource['setData']>[0]);
-    const pwrSrc = map.getSource('alex-power-src') as GeoJSONSource | undefined;
-    pwrSrc?.setData(buildPowerLinesGeoJson(layers.has('power-grid')) as Parameters<GeoJSONSource['setData']>[0]);
-    const runSrc = map.getSource('alex-running-src') as GeoJSONSource | undefined;
-    runSrc?.setData(buildRunningRoutesGeoJson(s, layers) as Parameters<GeoJSONSource['setData']>[0]);
-    const busSrc = map.getSource('alex-minibus-src') as GeoJSONSource | undefined;
-    busSrc?.setData(buildMinibusRouteGeoJson(layers.has('minibus')) as Parameters<GeoJSONSource['setData']>[0]);
-    const archSrc = map.getSource('alex-arch-landmarks-src') as GeoJSONSource | undefined;
-    archSrc?.setData(
-      buildArchitecturalLandmarksGeoJson(s, isDark, this.activeBuildingId()) as Parameters<GeoJSONSource['setData']>[0],
-    );
+
     const bKey = `${s}:${isDark}`;
     if (this.lastBuildingsKey !== bKey) {
       this.lastBuildingsKey = bKey;
@@ -525,8 +648,13 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         (mode === 'hero-only' ? EMPTY_GEOJSON : buildResidentialBuildingsGeoJson(s, isDark)) as Parameters<GeoJSONSource['setData']>[0],
       );
     }
-    const arcSrc = map.getSource('alex-arcs-src') as GeoJSONSource | undefined;
-    arcSrc?.setData(buildVillageArcsGeoJson(this.arcs(), this.activePinId()) as Parameters<GeoJSONSource['setData']>[0]);
+
+    const arcsGeoKey = `${this.arcs().length}|${this.activePinId() ?? ''}`;
+    if (this.lastArcsGeoKey !== arcsGeoKey) {
+      this.lastArcsGeoKey = arcsGeoKey;
+      const arcSrc = map.getSource('alex-arcs-src') as GeoJSONSource | undefined;
+      arcSrc?.setData(buildVillageArcsGeoJson(this.arcs(), this.activePinId()) as Parameters<GeoJSONSource['setData']>[0]);
+    }
   }
 
   private startSyncedOverlayLoop(): void {
@@ -536,8 +664,9 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       if (!ctx) return;
       let w = canvas.clientWidth || window.innerWidth;
       let h = canvas.clientHeight || window.innerHeight;
-      let dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
       let cachedCardAnchor: CalloutCardAnchor | null = null;
+      let cachedCalloutKey: string | null = null;
       let lastCardMeasureMs = 0;
 
       const scheduleDraw = (): void => {
@@ -562,8 +691,10 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         const callout = this.selectedCallout();
         if (!callout) {
           cachedCardAnchor = null;
-        } else if (!cachedCardAnchor || now - lastCardMeasureMs > 120) {
+          cachedCalloutKey = null;
+        } else if (!cachedCardAnchor || cachedCalloutKey !== callout.entityKey || now - lastCardMeasureMs > 1000) {
           lastCardMeasureMs = now;
+          cachedCalloutKey = callout.entityKey;
           cachedCardAnchor = resolveDetailCardAnchor(canvas);
         }
 
@@ -586,16 +717,15 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
           activePinId: this.activePinId(),
           activeArchetypeId: this.activeArchetypeId(),
           activeEntityId: this.activeEntityId(),
+          focusedBuildingIds: this.focusedBuildingIds(),
           selectedCallout: callout,
           detailCardAnchor: cachedCardAnchor,
           minibusReplayStartMs: this.minibusReplayStartMs(),
+          virtualDate: this.virtualDate(),
         });
 
-        // True 0-FPS idle rest: schedule another frame ONLY if actively moving or an animation is enabled
-        if (this.map.isMoving() || this.map.isZooming() || this.minibusReplayStartMs() !== null) {
-          this.fxRafId = requestAnimationFrame(renderOnce);
-          return;
-        }
+        // Silky 60 FPS for moving elements (NPCs, minibus, particles, camera) via cached static bitmap (<0.4ms/frame) + true 0-FPS idle rest!
+        const minibusActive = this.activeLayers().has('minibus');
         const weatherCond = weather.condition;
         const hasParticles =
           showWeatherFx &&
@@ -605,10 +735,15 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
             weatherCond === 'storm' ||
             season === 'autumn' ||
             (season === 'spring' && weatherCond === 'clear'));
-        if (hasParticles) {
-          this.fxIdleTimer = setTimeout(scheduleDraw, 45); // ~22 FPS only when weather FX explicitly enabled
-        } else if (showTraffic) {
-          this.fxIdleTimer = setTimeout(scheduleDraw, 140); // ~7 FPS only when NPC traffic explicitly enabled
+        if (
+          this.map.isMoving() ||
+          this.map.isZooming() ||
+          minibusActive ||
+          showTraffic ||
+          hasParticles ||
+          Boolean(callout?.npcId)
+        ) {
+          this.fxRafId = requestAnimationFrame(renderOnce);
         }
         // Otherwise: ZERO timers and ZERO RAFs until map moves or user interacts!
       };
@@ -616,7 +751,8 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       const syncSize = (): void => {
         w = canvas.clientWidth || window.innerWidth;
         h = canvas.clientHeight || window.innerHeight;
-        dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cachedCardAnchor = null;
         const tw = Math.round(w * dpr);
         const th = Math.round(h * dpr);
         if (canvas.width !== tw || canvas.height !== th) {
@@ -643,10 +779,9 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
     });
   }
 
-  private scheduleHoverTip(key: string, tip: VillageHoverTip): void {
-    // If already showing tooltip for this exact target, update coordinates smoothly without re-delaying
+  private scheduleHoverTip(key: string, tip: VillageHoverTip, delayMs = 220): void {
+    // Already showing tooltip for this exact anchored target — avoid redundant Angular zone CD & DOM thrashing!
     if (this.emittedHoverKey === key) {
-      this.ngZone.run(() => this.hoverTip.emit(tip));
       return;
     }
     if (this.pendingHoverKey === key) return;
@@ -660,7 +795,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       if (this.destroyed || this.pendingHoverKey !== key) return;
       this.emittedHoverKey = key;
       this.ngZone.run(() => this.hoverTip.emit(tip));
-    }, 220);
+    }, delayMs);
   }
 
   private cancelHoverIntent(clearVisible: boolean): void {

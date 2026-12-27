@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 180">
+  <defs>
+    <linearGradient id="hg-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fed7aa"/>
+      <stop offset="55%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#fef3c7"/>
+    </linearGradient>
+    <linearGradient id="hg-field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a16207"/>
+      <stop offset="100%" stop-color="#713f12"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="180" fill="url(#hg-sky)"/>
+  <circle cx="318" cy="48" r="24" fill="#fb923c" opacity="0.85"/>
+  <path d="M0 112 Q90 88 180 105 T400 98 L400 180 L0 180 Z" fill="#65a30d" opacity="0.65"/>
+  <path d="M0 124 Q120 108 240 126 T400 118 L400 180 L0 180 Z" fill="url(#hg-field)"/>
+  <!-- Pines silhouette -->
+  <g fill="#14532d" opacity="0.85">
+    <polygon points="48,120 62,72 76,120"/>
+    <polygon points="68,122 86,62 104,122"/>
+    <polygon points="94,124 108,82 122,124"/>
+    <polygon points="342,120 356,74 370,120"/>
+  </g>
+  <!-- Ducks in dawn sky -->
+  <g stroke="#7c2d12" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M180 46 Q186 40 192 46 Q198 40 204 46"/>
+    <path d="M214 58 Q219 53 224 58 Q229 53 234 58"/>
+    <path d="M152 62 Q157 57 162 62 Q167 57 172 62"/>
+  </g>
+  <!-- Reed tufts -->
+  <g stroke="#422006" stroke-width="2.2" stroke-linecap="round">
+    <line x1="28" y1="180" x2="22" y2="136"/>
+    <line x1="36" y1="180" x2="40" y2="142"/>
+    <line x1="364" y1="180" x2="358" y2="138"/>
+    <line x1="374" y1="180" x2="378" y2="144"/>
+  </g>
+</svg>

@@ -1,10 +1,11 @@
 import { Injectable, NgZone, computed, inject, signal } from '@angular/core';
+import { CITY_MAP_PACK } from '@city-map-core';
+import { ALEXEYEVSKAYA_MAP_PACK } from '@map-pack-alekseevskaya';
 import {
   GlobusWeatherConditionId,
   GlobusWeatherPresetOption,
   GlobusWeatherSnapshot,
 } from '@lemon/globus-contracts';
-import { ALEX_VILLAGE_CENTER } from '../data/alexeyevskaya-data';
 
 export type WeatherConditionId = GlobusWeatherConditionId;
 export type WeatherPresetId = WeatherConditionId | 'live' | 'frost';
@@ -13,6 +14,16 @@ export interface WeatherPresetOption {
   readonly id: WeatherPresetId;
   readonly label: string;
   readonly icon: string;
+}
+
+export interface HourlyWeatherSlot {
+  readonly hour: number;
+  readonly label: string;
+  readonly condition: WeatherConditionId;
+  readonly icon: string;
+  readonly conditionLabel: string;
+  readonly temperatureC: number;
+  readonly precipProbPct: number;
 }
 
 export const WEATHER_PRESET_OPTIONS: readonly WeatherPresetOption[] = [
@@ -187,6 +198,12 @@ interface OpenMeteoResponse {
   daily?: {
     precipitation_sum?: number[];
   };
+  hourly?: {
+    time?: string[];
+    temperature_2m?: number[];
+    weather_code?: number[];
+    precipitation_probability?: number[];
+  };
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -195,6 +212,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 @Injectable({ providedIn: 'root' })
 export class GlobeVillageWeatherService {
   private readonly ngZone = inject(NgZone);
+  private readonly mapPack = inject(CITY_MAP_PACK, { optional: true }) ?? ALEXEYEVSKAYA_MAP_PACK;
   private lastFetchAt = 0;
   private inflight: Promise<void> | null = null;
   private refreshTimerId: number | null = null;
@@ -205,9 +223,62 @@ export class GlobeVillageWeatherService {
     updatedAt: '',
     source: 'fallback',
   });
+  readonly liveHourly = signal<readonly HourlyWeatherSlot[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly simulatedCondition = signal<WeatherConditionId | 'frost' | null>(null);
+
+  /** 24h diurnal weather forecast ribbon (real Open-Meteo hourly when live, smooth realistic curve for presets/offline). */
+  readonly dailyWeatherRibbon = computed<readonly HourlyWeatherSlot[]>(() => {
+    const sim = this.simulatedCondition();
+    const liveSlots = this.liveHourly();
+    if (!sim && liveSlots.length >= 8) {
+      return liveSlots;
+    }
+    const base = this.activeWeather();
+    const hours = [0, 3, 6, 9, 12, 15, 18, 21];
+    // Realistic diurnal temperature swing: coolest around 03–06, warmest around 15:00
+    const tempOffsets: Record<number, number> = {
+      0: -2.5,
+      3: -3.5,
+      6: -3.0,
+      9: -0.5,
+      12: 2.0,
+      15: 3.0,
+      18: 1.0,
+      21: -1.5,
+    };
+    return hours.map((h) => {
+      const t = Math.round((base.temperatureC + (tempOffsets[h] ?? 0)) * 10) / 10;
+      let cond: WeatherConditionId = base.condition;
+      let icon = base.icon;
+      let label = base.label;
+      let precip = base.precipitationMm > 0 ? 70 : base.cloudCoverPct > 70 ? 25 : 5;
+      if (base.condition === 'clear' && (h < 6 || h >= 21)) {
+        icon = '🌙';
+        label = 'Ясная ночь';
+      } else if (base.condition === 'partly-cloudy' && h === 6) {
+        cond = 'fog';
+        icon = '🌫️';
+        label = 'Утренняя дымка';
+        precip = 15;
+      } else if (base.condition === 'rain' && h === 21) {
+        cond = 'drizzle';
+        icon = '🌦️';
+        label = 'Слабая морось';
+        precip = 45;
+      }
+      return {
+        hour: h,
+        label: `${String(h).padStart(2, '0')}:00`,
+        condition: cond,
+        icon,
+        conditionLabel: label,
+        temperatureC: t,
+        precipProbPct: precip,
+      };
+    });
+  });
 
   readonly activeWeather = computed<VillageWeatherSnapshot>(() => {
     const sim = this.simulatedCondition();
@@ -284,8 +355,9 @@ export class GlobeVillageWeatherService {
     this.error.set(null);
     const url =
       `https://api.open-meteo.com/v1/forecast` +
-      `?latitude=${ALEX_VILLAGE_CENTER.lat}&longitude=${ALEX_VILLAGE_CENTER.lon}` +
+      `?latitude=${this.mapPack.center.lat}&longitude=${this.mapPack.center.lon}` +
       `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,is_day` +
+      `&hourly=temperature_2m,weather_code,precipitation_probability` +
       `&daily=precipitation_sum&past_days=3&forecast_days=1&timezone=Europe%2FVolgograd`;
 
     const run = async (): Promise<void> => {
@@ -305,7 +377,30 @@ export class GlobeVillageWeatherService {
         const dailyPrecip = json.daily?.precipitation_sum ?? [];
         const past3Days = Math.round(dailyPrecip.reduce((acc, v) => acc + (Number(v) || 0), 0) * 10) / 10;
         const timeStr = c.time ? c.time.slice(11, 16) : new Date().toTimeString().slice(0, 5);
+        // Extract today's 3-hour forecast slots (last 24 entries of past_days=3 + forecast_days=1)
+        const hTimes = json.hourly?.time ?? [];
+        const hTemps = json.hourly?.temperature_2m ?? [];
+        const hCodes = json.hourly?.weather_code ?? [];
+        const hProbs = json.hourly?.precipitation_probability ?? [];
+        const todayStart = Math.max(0, hTimes.length - 24);
+        const parsedHourly: HourlyWeatherSlot[] = [];
+        for (let idx = todayStart; idx < hTimes.length; idx += 3) {
+          const tStr = hTimes[idx] ?? '';
+          const hr = Number(tStr.slice(11, 13));
+          if (!Number.isFinite(hr)) continue;
+          const hc = mapWmoCodeToCondition(Number(hCodes[idx] ?? code));
+          parsedHourly.push({
+            hour: hr,
+            label: `${String(hr).padStart(2, '0')}:00`,
+            condition: hc.condition,
+            icon: hc.condition === 'clear' && (hr < 6 || hr >= 21) ? '🌙' : hc.icon,
+            conditionLabel: hc.label,
+            temperatureC: Math.round(Number(hTemps[idx] ?? c.temperature_2m ?? 0) * 10) / 10,
+            precipProbPct: Math.round(Number(hProbs[idx] ?? 0)),
+          });
+        }
         this.ngZone.run(() => {
+          if (parsedHourly.length > 0) this.liveHourly.set(parsedHourly);
           this.liveWeather.set({
             condition: mapped.condition,
             label: mapped.label,

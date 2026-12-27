@@ -1,0 +1,172 @@
+<section
+  class="globe-panel city-timeline-dock"
+  [class.globe-panel--dark]="isDark()"
+  [class.is-expanded]="expanded()"
+  aria-label="Дневной таймлайн времени, погоды и событий станицы"
+>
+  <!-- Compact Always-Visible Summary Strip -->
+  <div class="city-timeline-dock__bar">
+    <button
+      type="button"
+      class="city-timeline-dock__trigger"
+      (click)="expanded.set(!expanded())"
+      title="Открыть или свернуть дневной таймлайн, смену дня недели и почасовой прогноз погоды"
+    >
+      <span class="city-timeline-clock">
+        <span aria-hidden="true">{{ clock.atmosphere().icon }}</span>
+        <span class="font-mono font-semibold">{{ clock.formattedTime() }}</span>
+      </span>
+      <span class="city-timeline-day-pill" [class.is-friday]="clock.isFriday()">
+        {{ clock.weekdayInfo().shortLabel }}
+      </span>
+      <span class="hidden sm:inline text-[10px] opacity-65">{{ clock.atmosphere().label }}</span>
+      @if (activeWeatherSlot(); as curW) {
+        <span class="city-timeline-wx-mini">
+          <span aria-hidden="true">{{ curW.icon }}</span>
+          <span>{{ curW.temperatureC > 0 ? '+' : '' }}{{ curW.temperatureC }}°</span>
+          @if (nextWeatherChange(); as nextW) {
+            <span class="hidden md:inline opacity-65">→ {{ nextW.label }} {{ nextW.icon }} {{ nextW.temperatureC > 0 ? '+' : '' }}{{ nextW.temperatureC }}°</span>
+          }
+        </span>
+      }
+      <span class="hidden lg:inline text-[10px] opacity-65">🏪 {{ openShopsCount() }}/{{ totalShopsCount() }}</span>
+      <span class="ml-auto text-[10px] opacity-60">{{ expanded() ? '▾' : '▴' }}</span>
+    </button>
+    @if (!clock.isLive()) {
+      <button
+        type="button"
+        class="city-timeline-live-btn"
+        (click)="clock.resetToLive()"
+        title="Вернуться к реальному времени и дню недели"
+      >
+        Сейчас
+      </button>
+    }
+  </div>
+
+  <!-- Expanded Modular Daily Timeline Panel -->
+  @if (expanded()) {
+    <div class="city-timeline-dock__body">
+      <!-- Row 1: Weekday switcher + Play / Live controls -->
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <div class="city-timeline-weekdays" role="group" aria-label="День недели">
+          @for (d of weekdays; track d.jsDay) {
+            <button
+              type="button"
+              class="city-timeline-wd-btn"
+              [class.is-active]="clock.dayOfWeek() === d.jsDay"
+              [class.is-friday]="d.jsDay === 5"
+              (click)="clock.setDayOfWeek(d.jsDay)"
+              [title]="d.fullLabel + (d.jsDay === 5 ? ' · день базара!' : '')"
+            >
+              {{ d.shortLabel }}
+            </button>
+          }
+        </div>
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            class="city-cat-pill"
+            [class.is-active]="clock.isPlaying()"
+            (click)="clock.togglePlay()"
+            title="Плавно проиграть сутки на карте"
+          >
+            {{ clock.isPlaying() ? '⏸ Пауза' : '▶ Ход дня' }}
+          </button>
+          <button
+            type="button"
+            class="city-cat-pill"
+            [class.is-active]="clock.isLive()"
+            (click)="clock.resetToLive()"
+            title="Синхронизировать с текущим временем"
+          >
+            🕒 Live
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: 24h Scrubber with Dawn/Day/Dusk/Night track & clickable milestones -->
+      <div class="city-timeline-scrubber">
+        <div class="city-timeline-milestones">
+          @for (ms of milestones(); track ms.id) {
+            <button
+              type="button"
+              class="city-timeline-ms"
+              [style.left.%]="milestonePercent(ms.minute)"
+              (click)="onPickMilestone(ms)"
+              [title]="ms.timeLabel + ' · ' + ms.label"
+            >
+              <span aria-hidden="true">{{ ms.icon }}</span>
+            </button>
+          }
+        </div>
+        <input
+          type="range"
+          min="0"
+          max="1439"
+          step="5"
+          class="city-timeline-range"
+          [value]="clock.minutesOfDay()"
+          (input)="onScrub($event)"
+          aria-label="Время суток в станице"
+        />
+        <div class="city-timeline-ticks">
+          <span>00:00</span>
+          <span>05:45</span>
+          <span>09:00</span>
+          <span>12:00</span>
+          <span>15:00</span>
+          <span>18:00</span>
+          <span>21:00</span>
+          <span>23:55</span>
+        </div>
+      </div>
+
+      <!-- Row 3: Daily Weather Forecast Ribbon -->
+      @if (weatherRibbon().length > 0) {
+        <div>
+          <p class="city-section-heading">Погодная лента дня</p>
+          <div class="city-timeline-wx-strip mt-1">
+            @for (slot of weatherRibbon(); track slot.hour) {
+              <button
+                type="button"
+                class="city-timeline-wx-card"
+                [class.is-active]="activeWeatherSlot()?.hour === slot.hour"
+                (click)="clock.setHour(slot.hour)"
+                [title]="slot.label + ' · ' + slot.conditionLabel + (slot.precipProbPct > 0 ? ' · осадки ' + slot.precipProbPct + '%' : '')"
+              >
+                <span class="text-[9px] font-mono opacity-65">{{ slot.label }}</span>
+                <span class="text-xs leading-none" aria-hidden="true">{{ slot.icon }}</span>
+                <span class="text-[10px] font-semibold">{{ slot.temperatureC > 0 ? '+' : '' }}{{ slot.temperatureC }}°</span>
+                @if (slot.precipProbPct >= 20) {
+                  <span class="text-[8.5px] text-sky-600 dark:text-sky-300">💧{{ slot.precipProbPct }}%</span>
+                }
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Row 4: Important News & Events of the Day -->
+      @if (highlightedNews().length > 0) {
+        <div>
+          <p class="city-section-heading">Важные новости и события дня</p>
+          <div class="city-timeline-news-strip mt-1">
+            @for (it of highlightedNews(); track it.id) {
+              <button
+                type="button"
+                class="city-timeline-news-chip"
+                [class.is-alert]="it.kind === 'ALERT'"
+                (click)="selectBusItem.emit(it)"
+                [title]="it.body"
+              >
+                <span aria-hidden="true">{{ it.icon }}</span>
+                <span class="truncate">{{ it.title }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+</section>

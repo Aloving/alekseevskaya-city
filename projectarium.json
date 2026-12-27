@@ -1,0 +1,22 @@
+{
+  "projectariumUrl": "http://192.168.1.100:8088/projectarium",
+  "stand": {
+    "name": "Alekseevskaya City",
+    "slug": "alekseevskaya-city",
+    "workspace": "workspace.alekseevskaya-city",
+    "tags": ["STAND", "DEV", "MAP"],
+    "color": "sage"
+  },
+  "services": [
+    {
+      "name": "Alekseevskaya City Web",
+      "role": "Angular Dev Server (0.0.0.0)",
+      "env": "dev",
+      "host": "0.0.0.0",
+      "lanHost": "192.168.56.10",
+      "port": 4320,
+      "url": "http://192.168.56.10:4320/",
+      "command": "npm start"
+    }
+  ]
+}

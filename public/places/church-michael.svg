@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 180">
+  <defs>
+    <linearGradient id="ch-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="100%" stop-color="#fef9c3"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="180" fill="url(#ch-sky)"/>
+  <circle cx="88" cy="44" r="22" fill="#fde047" opacity="0.8"/>
+  <path d="M0 142 Q200 126 400 142 L400 180 L0 180 Z" fill="#86efac"/>
+  <!-- White church body -->
+  <rect x="148" y="88" width="104" height="62" rx="4" fill="#fffbeb" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="180" y="64" width="40" height="28" rx="3" fill="#fffbeb" stroke="#cbd5e1" stroke-width="2"/>
+  <!-- Golden dome -->
+  <path d="M180 64 Q200 32 220 64 Z" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+  <line x1="200" y1="32" x2="200" y2="18" stroke="#b45309" stroke-width="2.2"/>
+  <line x1="194" y1="23" x2="206" y2="23" stroke="#b45309" stroke-width="2.2"/>
+  <!-- Side domes -->
+  <path d="M154 88 Q166 70 178 88 Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+  <path d="M222 88 Q234 70 246 88 Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+  <!-- Arched doorway & windows -->
+  <path d="M190 150 L190 124 Q200 114 210 124 L210 150 Z" fill="#92400e"/>
+  <rect x="162" y="106" width="12" height="20" rx="6" fill="#7dd3fc"/>
+  <rect x="226" y="106" width="12" height="20" rx="6" fill="#7dd3fc"/>
+</svg>

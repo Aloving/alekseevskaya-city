@@ -17,6 +17,7 @@ export interface VillageFishingSpot {
   readonly depthHint: string;
   readonly description: string;
   readonly fish: readonly string[];
+  readonly photoUrl?: string;
   readonly safetyNote?: string;
 }
 
@@ -35,12 +36,13 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     lon: 42.172657,
     mode: 'open-water',
     seasons: ['spring', 'summer', 'autumn'],
-    emoji: '🎣',
+    emoji: '🪷',
     accentColor: '#0284c7',
     depthHint: '1.2–2.0 м · кувшинки и ил',
     description:
       'Уютный Чиганак прямо у жилых домов — самая доступная локация станицы. По краям кувшинок держится линь и карась, по центру стоит плотва, изредка заходит карп.',
     fish: ['Карась', 'Плотва', 'Линь', 'Карп'],
+    photoUrl: 'places/fishing/chiganak.jpg',
   },
   {
     id: 'fish-chiganak-oxbow',
@@ -51,12 +53,13 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     lon: 42.169352,
     mode: 'open-water',
     seasons: ['spring', 'summer', 'autumn'],
-    emoji: '🐟',
+    emoji: '🌊',
     accentColor: '#0369a1',
     depthHint: '3.0–4.5 м · свалы и коряжник',
     description:
       'Глубокий затон старицы: 3–4 м почти сразу в двух-трёх метрах от берега. За камышом держатся карп и линь, на свалах много плотвы и есть крупная щука.',
     fish: ['Плотва', 'Щука', 'Карп', 'Линь', 'Карась'],
+    photoUrl: 'places/fishing/chiganak_zaton.jpg',
   },
   {
     id: 'fish-ostroluchka-1',
@@ -67,12 +70,13 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     lon: 42.169878,
     mode: 'open-water',
     seasons: ['spring', 'summer', 'autumn'],
-    emoji: '🌊',
+    emoji: '🏖️',
     accentColor: '#0891b2',
     depthHint: '0.6–1.3 м · течение',
     description:
       'Мелководный участок Бузулука ниже по течению. У камышей до 1.3 м (плотва, краснопёрка, окунь), вдоль дальнего берега на 0.6 м ходят косяки голавля.',
     fish: ['Плотва', 'Краснопёрка', 'Окунь', 'Голавль', 'Щука', 'Пескарь', 'Уклейка'],
+    photoUrl: 'places/fishing/ostroluchka_1.jpg',
   },
   {
     id: 'fish-ostroluchka-2',
@@ -89,6 +93,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     description:
       'Пристань выше по течению Бузулука. Под обрывом ямка 2.2 м с язём и лещом, правее серия ямок до 3 м со щукой, окунем и голавлём.',
     fish: ['Краснопёрка', 'Окунь', 'Голавль', 'Плотва', 'Язь', 'Лещ', 'Щука'],
+    photoUrl: 'places/fishing/ostroluchka_2.jpg',
   },
   {
     id: 'fish-tsaplino',
@@ -99,12 +104,13 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     lon: 42.1948,
     mode: 'open-water',
     seasons: ['spring', 'summer', 'autumn'],
-    emoji: '🪷',
+    emoji: '🦆',
     accentColor: '#0ea5e9',
     depthHint: '1.4–3.2 м · ил и камыш',
     description:
       'Тихое станичное озеро на восточном краю Алексеевской. Заросли камыша, мягкий ил и утренние выходы карася, линя и засадной щуки.',
     fish: ['Карась', 'Линь', 'Краснопёрка', 'Плотва', 'Карп', 'Щука', 'Окунь'],
+    photoUrl: 'places/shop-fishing.svg',
   },
   {
     id: 'fish-buzuluk-bridge',
@@ -121,6 +127,7 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     description:
       'Струя на перекате, песчаные косы, старая ива и коряжник с голавлём, бронзовым лещом и ночным судаком.',
     fish: ['Голавль', 'Язь', 'Пескарь', 'Уклейка', 'Плотва', 'Окунь', 'Лещ', 'Судак', 'Щука'],
+    photoUrl: 'places/fishing/buzuluk_summer.jpg',
   },
   {
     id: 'fish-mokhovets',
@@ -131,12 +138,13 @@ export const ALEX_FISHING_SPOTS: readonly VillageFishingSpot[] = [
     lon: 42.221,
     mode: 'open-water',
     seasons: ['spring', 'summer', 'autumn'],
-    emoji: '🏞️',
+    emoji: '🐚',
     accentColor: '#1d4ed8',
     depthHint: '3.0–6.2 м · ракушечник',
     description:
       'Глубокая пойменная старица к юго-востоку от станицы. Крутые бровки с ракушечником, завалы деревьев и крупные лещи, карпы и судаки.',
     fish: ['Лещ', 'Густера', 'Судак', 'Окунь', 'Карп', 'Язь', 'Щука', 'Плотва'],
+    photoUrl: 'places/shop-fishing.svg',
   },
 
   // --- Winter ice-fishing spots (Зима — отдельные зимние точки) ---

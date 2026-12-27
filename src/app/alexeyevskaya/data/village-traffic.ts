@@ -1,3 +1,4 @@
+import { sampleGeoPolyline } from '@city-map-core';
 import { VillageLonLat } from './alexeyevskaya-geometry';
 import { SeasonId } from './village-seasons';
 import { VillageWeatherSnapshot } from '../weather/village-weather.service';
@@ -196,6 +197,52 @@ const AMBIENT_NPC_ROUTES: readonly AmbientNpcRoute[] = [
       [42.18565, 50.291],
     ],
   },
+  {
+    id: 'npc-herd-bridge',
+    name: 'Гурт №1 · Коровы (к мосту)',
+    role: 'Прогон стада к мосту через Бузулук',
+    routeLabel: 'Южный конец → Набережная → пойма у моста',
+    emoji: '🐄',
+    accentColor: '#65a30d',
+    speed: 0.011,
+    phaseOffset: 0.25,
+    seasons: ['spring', 'summer', 'autumn'],
+    skipInStorm: true,
+    pts: [
+      [42.1838, 50.2856],
+      [42.1795, 50.2868],
+      [42.17803, 50.28851],
+      [42.17769, 50.28964],
+      [42.17587, 50.28956],
+      [42.1732, 50.2882],
+      [42.17587, 50.28956],
+      [42.17803, 50.28851],
+      [42.1838, 50.2856],
+    ],
+  },
+  {
+    id: 'npc-herd-dam',
+    name: 'Гурт №2 · Коровы (к дамбе)',
+    role: 'Прогон по Набережной до дамбы',
+    routeLabel: 'Северный конец → вся ул. Набережная → дамба',
+    emoji: '🐄',
+    accentColor: '#ca8a04',
+    speed: 0.01,
+    phaseOffset: 0.65,
+    seasons: ['spring', 'summer', 'autumn'],
+    skipInStorm: true,
+    pts: [
+      [42.1806, 50.2932],
+      [42.1785, 50.29304],
+      [42.17755, 50.29523],
+      [42.17668, 50.29687],
+      [42.17414, 50.29814],
+      [42.1718, 50.2994],
+      [42.17414, 50.29814],
+      [42.17755, 50.29523],
+      [42.1806, 50.2932],
+    ],
+  },
 ];
 
 function describeNpcStatus(
@@ -235,31 +282,6 @@ function describeNpcStatus(
   return r.role;
 }
 
-function samplePolyline(pts: readonly VillageLonLat[], progress01: number): { lon: number; lat: number } {
-  if (pts.length < 2) return { lon: pts[0]?.[0] ?? 42.1847, lat: pts[0]?.[1] ?? 50.2906 };
-  let totalLen = 0;
-  const segLens: number[] = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-    segLens.push(d);
-    totalLen += d;
-  }
-  if (totalLen <= 0) return { lon: pts[0][0], lat: pts[0][1] };
-  let target = (((progress01 % 1) + 1) % 1) * totalLen;
-  for (let i = 0; i < segLens.length; i++) {
-    const len = segLens[i];
-    if (target <= len || i === segLens.length - 1) {
-      const t = len > 0 ? target / len : 0;
-      return {
-        lon: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t,
-        lat: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t,
-      };
-    }
-    target -= len;
-  }
-  return { lon: pts[0][0], lat: pts[0][1] };
-}
-
 /** Computes smooth deterministic NPC positions along real streets for the current frame. */
 export function computeAmbientCityTraffic(
   nowMs: number,
@@ -276,7 +298,7 @@ export function computeAmbientCityTraffic(
     if (!r.seasons.includes(season)) continue;
     if (r.skipInStorm && isStorm) continue;
     const speedMult = r.id === 'npc-electrician-van' && isWindy ? 1.65 : 1.0;
-    const pt = samplePolyline(r.pts, sec * r.speed * speedMult + r.phaseOffset);
+    const pt = sampleGeoPolyline(r.pts, sec * r.speed * speedMult + r.phaseOffset);
     out.push({
       id: r.id,
       name: r.name,

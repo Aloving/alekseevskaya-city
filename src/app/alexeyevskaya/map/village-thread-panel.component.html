@@ -1,16 +1,16 @@
 <div class="city-thread">
   <!-- Thread Brief & Stats -->
-  <p class="mt-1.5 text-[10.5px] leading-snug opacity-85">{{ thread().config.summary }}</p>
+  <p class="mt-1.5 text-[10.5px] leading-snug opacity-80">{{ thread().config.summary }}</p>
   <div class="mt-1.5 flex flex-wrap gap-1">
-    <span class="globe-tag font-bold">🟢 Открыто окон: {{ thread().openWindowsCount }}</span>
+    <span class="globe-tag font-medium">🟢 Открыто окон: {{ thread().openWindowsCount }}</span>
     <span class="globe-tag">📍 Мест: {{ thread().totalPlacesCount }}</span>
     <span class="globe-tag">💬 {{ comments().length }}</span>
   </div>
 
   <!-- Upcoming Events / Seasonal Harvest Windows Strip -->
   @if (thread().events.length > 0) {
-    <div class="mt-2">
-      <p class="text-[9.5px] font-bold uppercase tracking-wide opacity-65">Ближайшие события и окна</p>
+    <div class="mt-2.5">
+      <p class="city-section-heading">Ближайшие события и окна</p>
       <div class="city-thread-events mt-1">
         @for (ev of thread().events; track ev.id) {
           <button
@@ -21,11 +21,11 @@
             (click)="onJumpById(ev.placeId)"
             [title]="ev.description"
           >
-            <span class="flex items-center gap-1 text-[10.5px] font-extrabold">
+            <span class="flex items-center gap-1 text-[10.5px] font-semibold">
               <span aria-hidden="true">{{ ev.icon }}</span>
               <span class="truncate">{{ ev.title }}</span>
             </span>
-            <span class="block text-[9.5px] opacity-75">
+            <span class="block text-[9.5px] opacity-70">
               {{ ev.isNow ? '🟢 Сейчас · ' : '' }}{{ ev.dateLabel }}
             </span>
           </button>
@@ -35,7 +35,7 @@
   }
 
   <!-- Thread Section Tabs -->
-  <div class="city-thread-tabs mt-2" role="tablist" aria-label="Разделы треда">
+  <div class="city-thread-tabs mt-2.5" role="tablist" aria-label="Разделы треда">
     <button type="button" class="city-thread-tab" [class.is-active]="activeTab() === 'comments'" (click)="setTab('comments')">
       💬 Общение
     </button>
@@ -50,70 +50,111 @@
     </button>
   </div>
 
-  <!-- TAB 1: Live Comments (Primary Live Content) -->
+  <!-- TAB 1: Live Comments (Read-only in Public mode; full mock editor in Admin mode) -->
   @if (activeTab() === 'comments') {
-    <form class="city-comment-form mt-2" (submit)="submitComment($event)">
-      <div class="flex gap-1">
-        <input
-          type="text"
-          class="city-input flex-1"
-          placeholder="Ваше имя (напр. Анна)"
-          [value]="authorDraft()"
-          (input)="authorDraft.set($any($event.target).value)"
-          maxlength="32"
-        />
-        @if (herbAttachOptions().length > 0) {
-          <select
-            class="city-input city-input--select"
-            [value]="attachPlaceId()"
-            (change)="attachPlaceId.set($any($event.target).value)"
-            aria-label="Привязать к точке на карте"
-          >
-            <option value="">📍 Точка…</option>
-            @for (opt of herbAttachOptions(); track opt.id) {
-              <option [value]="opt.id">{{ opt.emoji }} {{ opt.title }}</option>
-            }
-          </select>
-        }
-      </div>
-      <div class="mt-1 flex gap-1">
-        <input
-          type="text"
-          class="city-input flex-1"
-          placeholder="Поделитесь находкой или советом…"
-          [value]="commentDraft()"
-          (input)="commentDraft.set($any($event.target).value)"
-          maxlength="240"
-        />
-        <button type="submit" class="globe-pill is-accent shrink-0" [disabled]="!commentDraft().trim()">
-          Отпр.
-        </button>
-      </div>
-    </form>
+    @if (admin.isAdmin()) {
+      <form class="city-comment-form city-admin-box mt-2" (submit)="submitComment($event)">
+        <p class="mb-1 text-[9.5px] font-semibold text-amber-700 dark:text-amber-300">🛡️ Админ: добавить моковый комментарий</p>
+        <div class="flex gap-1">
+          <input
+            type="text"
+            class="city-input flex-1"
+            placeholder="Имя (напр. Анна)"
+            [value]="authorDraft()"
+            (input)="authorDraft.set($any($event.target).value)"
+            maxlength="32"
+          />
+          <input
+            type="text"
+            class="city-input w-24"
+            placeholder="Роль"
+            [value]="roleBadgeDraft()"
+            (input)="roleBadgeDraft.set($any($event.target).value)"
+            maxlength="24"
+          />
+        </div>
+        <div class="mt-1 flex gap-1">
+          @if (herbAttachOptions().length > 0) {
+            <select
+              class="city-input city-input--select"
+              [value]="attachPlaceId()"
+              (change)="attachPlaceId.set($any($event.target).value)"
+              aria-label="Привязать к точке на карте"
+            >
+              <option value="">📍 Точка…</option>
+              @for (opt of herbAttachOptions(); track opt.id) {
+                <option [value]="opt.id">{{ opt.emoji }} {{ opt.title }}</option>
+              }
+            </select>
+          }
+          <input
+            type="text"
+            class="city-input flex-1"
+            placeholder="Текст комментария…"
+            [value]="commentDraft()"
+            (input)="commentDraft.set($any($event.target).value)"
+            maxlength="240"
+          />
+          <button type="submit" class="globe-pill is-accent shrink-0" [disabled]="!commentDraft().trim()">
+            ＋
+          </button>
+        </div>
+      </form>
+    } @else {
+      <p class="mt-2 rounded-lg bg-black/[0.03] px-2.5 py-1.5 text-[9.5px] opacity-65 dark:bg-white/[0.05]">
+        💬 Заметки и советы станичников · публичный режим просмотра
+      </p>
+    }
 
     <div class="mt-2 flex flex-col gap-1.5">
       @for (c of comments(); track c.id) {
-        <article class="city-comment-item">
-          <div class="flex items-center justify-between gap-1 text-[10px]">
-            <span class="flex min-w-0 items-center gap-1 font-extrabold">
-              <span aria-hidden="true">{{ c.avatar }}</span>
-              <span class="truncate">{{ c.author }}</span>
-              <span class="city-role-badge">{{ c.roleBadge }}</span>
+        <article class="city-comment-item" [class.city-comment-item--pending]="c.moderationStatus === 'pending'">
+          <div class="flex items-center justify-between gap-1.5 text-[10.5px]">
+            <span class="flex min-w-0 items-center gap-1.5">
+              <img
+                [src]="c.avatarUrl || 'avatars/av-guest-1.svg'"
+                [alt]="c.author"
+                class="city-comment-avatar shrink-0"
+                loading="lazy"
+              />
+              <span class="truncate font-semibold opacity-90">{{ c.author }}</span>
+              <span class="city-role-badge shrink-0">{{ c.roleBadge }}</span>
             </span>
-            <span class="shrink-0 text-[9px] opacity-60">{{ c.createdAtLabel }}</span>
+            <span class="flex shrink-0 items-center gap-1">
+              @if (c.moderationStatus === 'pending') {
+                <span
+                  class="city-mod-badge shrink-0"
+                  title="Сообщение отправлено на премодерацию"
+                >
+                  ⏳ На отсмотре
+                </span>
+              }
+              @if (admin.isAdmin()) {
+                <button
+                  type="button"
+                  class="city-admin-del-btn"
+                  (click)="removeComment(c.id)"
+                  title="Удалить / скрыть комментарий"
+                  aria-label="Удалить комментарий"
+                >
+                  ✕
+                </button>
+              }
+            </span>
           </div>
-          <p class="mt-1 text-[10.5px] leading-snug opacity-90">{{ c.text }}</p>
-          <div class="mt-1 flex flex-wrap items-center justify-between gap-1">
-            @if (c.placeId && c.placeLabel) {
-              <button type="button" class="city-mini-link" (click)="onJumpById(c.placeId)">
-                📍 {{ c.placeLabel }}
-              </button>
-            } @else {
-              <span></span>
-            }
+          <p class="mt-1 text-[11px] font-normal leading-[1.42] opacity-85">{{ c.text }}</p>
+          <div class="mt-1.5 flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span class="shrink-0 text-[9.5px] opacity-55">{{ c.createdAtLabel }}</span>
+              @if (c.placeId && c.placeLabel) {
+                <button type="button" class="city-mini-link" (click)="onJumpById(c.placeId)">
+                  📍 {{ c.placeLabel }}
+                </button>
+              }
+            </div>
             <button
               type="button"
-              class="city-like-btn"
+              class="city-like-btn shrink-0"
               [class.is-liked]="isLiked(c.id)"
               (click)="toggleLike(c.id)"
             >
@@ -125,90 +166,219 @@
     </div>
   }
 
-  <!-- TAB 2: Linked Places & Harvest Windows -->
+  <!-- TAB 2: Linked Places & Harvest Windows — Unified 3x2 Slide Gallery -->
   @if (activeTab() === 'places') {
-    <div class="mt-2 flex flex-col gap-1.5">
-      @for (p of thread().places; track p.id) {
-        <button type="button" class="city-place-row" (click)="onOpenPlace(p)">
-          @if (p.thumbnailUrl) {
-            <img [src]="p.thumbnailUrl" [alt]="p.title" class="city-place-thumb" loading="lazy" />
-          }
-          <div class="min-w-0 flex-1 text-left">
-            <div class="flex items-center gap-1 text-[11px] font-extrabold">
-              <span aria-hidden="true">{{ p.emoji }}</span>
-              <span class="truncate">{{ p.title }}</span>
-            </div>
-            <p class="truncate text-[9.5px] opacity-75">{{ p.subtitle }}</p>
+    <div class="city-slide-head mt-2.5">
+      <span class="city-section-heading">Места ({{ thread().places.length }})</span>
+      @if (placesSlideCount() > 1) {
+        <div class="city-slide-nav" role="group" aria-label="Слайды мест">
+          <button type="button" class="city-slide-nav__btn" (click)="stepPlacesSlide(-1)" aria-label="Предыдущий слайд">‹</button>
+          <span class="city-slide-nav__count">{{ clampedPlacesSlideIndex() + 1 }}/{{ placesSlideCount() }}</span>
+          <button type="button" class="city-slide-nav__btn" (click)="stepPlacesSlide(1)" aria-label="Следующий слайд">›</button>
+        </div>
+      }
+    </div>
+
+    <div class="city-slide-grid mt-1.5">
+      @for (p of activePlacesSlide(); track p.id) {
+        <button
+          type="button"
+          class="city-slide-card city-slide-card--place"
+          (click)="onOpenPlace(p)"
+          [title]="p.title + (p.windowBadge ? ' · ' + p.windowBadge : '')"
+        >
+          <div class="city-slide-card__media">
+            <img
+              [src]="p.thumbnailUrl || 'places/nature-event.svg'"
+              [alt]="p.title"
+              class="city-slide-card__img"
+              loading="lazy"
+            />
+            <span class="city-slide-card__badge" aria-hidden="true">{{ p.emoji }}</span>
             @if (p.windowBadge) {
-              <span class="mt-0.5 inline-block text-[9.5px] font-bold" [class.text-emerald-600]="p.windowOpen">
-                {{ p.windowBadge }}
-              </span>
+              <span
+                class="city-slide-card__dot"
+                [class.is-open]="p.windowOpen"
+                [title]="p.windowBadge"
+              ></span>
             }
           </div>
-          <span class="text-xs opacity-50">→</span>
+          <div class="city-slide-card__body">
+            <span class="city-slide-card__title">{{ p.title }}</span>
+            <span class="city-slide-card__meta">{{ p.subtitle }}</span>
+          </div>
         </button>
       }
     </div>
+
+    @if (placesSlideCount() > 1) {
+      <div class="city-slide-dots mt-2" role="tablist" aria-label="Выбор слайда мест">
+        @for (slide of placesSlides(); track $index) {
+          <button
+            type="button"
+            class="city-carousel-dot"
+            [class.is-active]="$index === clampedPlacesSlideIndex()"
+            (click)="selectPlacesSlide($index)"
+            [attr.aria-label]="'Слайд ' + ($index + 1)"
+          ></button>
+        }
+      </div>
+    }
   }
 
-  <!-- TAB 3: Aggregated Thread Gallery -->
+  <!-- TAB 3: Aggregated Thread Gallery — Unified 3x2 Slide Gallery -->
   @if (activeTab() === 'gallery') {
     @if (selectedGalleryItem(); as photo) {
       <div class="city-gallery-preview mt-2">
         <img [src]="photo.url" [alt]="photo.caption" class="city-gallery-preview__img" />
-        <p class="mt-1 text-[10.5px] font-semibold leading-snug">{{ photo.caption }}</p>
-        <div class="mt-1 flex items-center justify-between gap-1 text-[9.5px] opacity-75">
+        <p class="mt-1 text-[10.5px] font-medium leading-snug">{{ photo.caption }}</p>
+        <div class="mt-1 flex items-center justify-between gap-1 text-[9.5px] opacity-70">
           <span>📷 {{ photo.credit || 'Станичный альбом' }}</span>
           <div class="flex gap-1">
             @if (photo.placeId) {
               <button type="button" class="city-mini-link" (click)="onJumpById(photo.placeId)">📍 К точке</button>
+            }
+            @if (admin.isAdmin()) {
+              <button type="button" class="city-mini-link text-rose-600" (click)="removeGalleryPhoto(photo)" title="Удалить фото из галереи">🗑️ Удалить</button>
             }
             <button type="button" class="city-mini-link" (click)="selectedGalleryItem.set(null)">✕</button>
           </div>
         </div>
       </div>
     }
-    <div class="city-gallery-grid mt-2">
-      @for (item of thread().gallery; track item.id) {
-        <button type="button" class="city-gallery-tile" (click)="selectedGalleryItem.set(item)">
-          <img [src]="item.url" [alt]="item.caption" class="city-gallery-tile__img" loading="lazy" />
-          <span class="city-gallery-tile__cap">{{ item.placeName || item.caption }}</span>
+
+    @if (admin.isAdmin()) {
+      <form class="city-admin-box mt-2" (submit)="addGalleryPhoto($event)">
+        <p class="mb-1 text-[9.5px] font-semibold text-amber-700 dark:text-amber-300">🛡️ Админ: добавить фото в галерею</p>
+        <div class="flex flex-col gap-1">
+          <input
+            type="text"
+            class="city-input w-full"
+            placeholder="URL или путь (напр. places/fishing/chiganak.jpg)"
+            [value]="photoUrlDraft()"
+            (input)="photoUrlDraft.set($any($event.target).value)"
+          />
+          <div class="flex gap-1">
+            <input
+              type="text"
+              class="city-input flex-1"
+              placeholder="Подпись к фото…"
+              [value]="photoCaptionDraft()"
+              (input)="photoCaptionDraft.set($any($event.target).value)"
+              maxlength="120"
+            />
+            <button type="submit" class="globe-pill is-accent shrink-0" [disabled]="!photoUrlDraft().trim() || !photoCaptionDraft().trim()">
+              ＋
+            </button>
+          </div>
+        </div>
+      </form>
+    }
+
+    <div class="city-slide-head mt-2.5">
+      <span class="city-section-heading">Фото ({{ mergedGallery().length }})</span>
+      @if (gallerySlideCount() > 1) {
+        <div class="city-slide-nav" role="group" aria-label="Слайды фото">
+          <button type="button" class="city-slide-nav__btn" (click)="stepGallerySlide(-1)" aria-label="Предыдущий слайд">‹</button>
+          <span class="city-slide-nav__count">{{ clampedGallerySlideIndex() + 1 }}/{{ gallerySlideCount() }}</span>
+          <button type="button" class="city-slide-nav__btn" (click)="stepGallerySlide(1)" aria-label="Следующий слайд">›</button>
+        </div>
+      }
+    </div>
+
+    <div class="city-slide-grid mt-1.5">
+      @for (item of activeGallerySlide(); track item.id) {
+        <button
+          type="button"
+          class="city-slide-photo"
+          [class.is-active]="selectedGalleryItem()?.id === item.id"
+          (click)="selectedGalleryItem.set(item)"
+          [title]="item.caption"
+        >
+          <img [src]="item.url" [alt]="item.caption" class="city-slide-photo__img" loading="lazy" />
+          <span class="city-slide-photo__cap">{{ item.placeName || item.caption }}</span>
         </button>
       }
     </div>
+
+    @if (gallerySlideCount() > 1) {
+      <div class="city-slide-dots mt-2" role="tablist" aria-label="Выбор слайда фото">
+        @for (slide of gallerySlides(); track $index) {
+          <button
+            type="button"
+            class="city-carousel-dot"
+            [class.is-active]="$index === clampedGallerySlideIndex()"
+            (click)="selectGallerySlide($index)"
+            [attr.aria-label]="'Слайд ' + ($index + 1)"
+          ></button>
+        }
+      </div>
+    }
   }
 
-  <!-- TAB 4: Complementary Local Articles (e.g. Чёбр, Иван-чай, Шалфей) -->
+  <!-- TAB 4: Complementary Local Articles — Unified 3x2 Slide Gallery + Inline Reader -->
   @if (activeTab() === 'articles') {
     @if (activeArticle(); as art) {
       <article class="city-article-reader mt-2">
         <button type="button" class="city-mini-link" (click)="activeArticleId.set(null)">← К списку статей</button>
         <img [src]="art.coverUrl" [alt]="art.title" class="city-article-cover mt-1.5" />
-        <h4 class="mt-1.5 text-xs font-extrabold leading-snug">{{ art.icon }} {{ art.title }}</h4>
+        <h4 class="mt-1.5 text-xs font-bold leading-snug">{{ art.icon }} {{ art.title }}</h4>
         <p class="text-[9.5px] opacity-65">{{ art.subtitle }} · ~{{ art.readMinutes }} мин чтения</p>
         @for (sec of art.sections; track sec.heading) {
           <div class="mt-2">
-            <h5 class="text-[10.5px] font-extrabold">{{ sec.heading }}</h5>
-            <p class="mt-0.5 text-[10.5px] leading-snug opacity-90">{{ sec.body }}</p>
+            <h5 class="text-[10.5px] font-semibold">{{ sec.heading }}</h5>
+            <p class="mt-0.5 text-[10.5px] leading-snug opacity-85">{{ sec.body }}</p>
           </div>
         }
       </article>
     } @else {
-      <p class="mt-1.5 text-[9.5px] opacity-65">Дополнительное чтение по местным травам и сезону</p>
-      <div class="mt-1.5 flex flex-col gap-1.5">
-        @for (art of articles(); track art.id) {
-          <button type="button" class="city-article-card" (click)="activeArticleId.set(art.id)">
-            <div class="flex items-start justify-between gap-1">
-              <span class="text-left text-[11px] font-extrabold leading-snug">{{ art.icon }} {{ art.title }}</span>
+      <div class="city-slide-head mt-2.5">
+        <span class="city-section-heading">Статьи ({{ articles().length }})</span>
+        @if (articlesSlideCount() > 1) {
+          <div class="city-slide-nav" role="group" aria-label="Слайды статей">
+            <button type="button" class="city-slide-nav__btn" (click)="stepArticlesSlide(-1)" aria-label="Предыдущий слайд">‹</button>
+            <span class="city-slide-nav__count">{{ clampedArticlesSlideIndex() + 1 }}/{{ articlesSlideCount() }}</span>
+            <button type="button" class="city-slide-nav__btn" (click)="stepArticlesSlide(1)" aria-label="Следующий слайд">›</button>
+          </div>
+        }
+      </div>
+
+      <div class="city-slide-grid mt-1.5">
+        @for (art of activeArticlesSlide(); track art.id) {
+          <button
+            type="button"
+            class="city-slide-card city-slide-card--article"
+            (click)="activeArticleId.set(art.id)"
+            [title]="art.title + ' — ' + art.excerpt"
+          >
+            <div class="city-slide-card__media">
+              <img [src]="art.coverUrl" [alt]="art.title" class="city-slide-card__img" loading="lazy" />
+              <span class="city-slide-card__badge" aria-hidden="true">{{ art.icon }}</span>
               @if (art.isSeasonalNow) {
-                <span class="city-role-badge shrink-0">Актуально</span>
+                <span class="city-slide-card__dot is-open" title="Актуально в этот сезон"></span>
               }
             </div>
-            <p class="mt-0.5 text-left text-[10px] leading-snug opacity-80">{{ art.excerpt }}</p>
-            <span class="mt-1 block text-left text-[9.5px] font-bold opacity-65">Читать (~{{ art.readMinutes }} мин) →</span>
+            <div class="city-slide-card__body">
+              <span class="city-slide-card__title">{{ art.title }}</span>
+              <span class="city-slide-card__meta">~{{ art.readMinutes }} мин</span>
+            </div>
           </button>
         }
       </div>
+
+      @if (articlesSlideCount() > 1) {
+        <div class="city-slide-dots mt-2" role="tablist" aria-label="Выбор слайда статей">
+          @for (slide of articlesSlides(); track $index) {
+            <button
+              type="button"
+              class="city-carousel-dot"
+              [class.is-active]="$index === clampedArticlesSlideIndex()"
+              (click)="selectArticlesSlide($index)"
+              [attr.aria-label]="'Слайд ' + ($index + 1)"
+            ></button>
+          }
+        </div>
+      }
     }
   }
 </div>

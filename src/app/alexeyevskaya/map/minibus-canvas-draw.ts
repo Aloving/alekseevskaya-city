@@ -1,6 +1,7 @@
 import {
   ALEX_MINIBUS_STOP,
   LUKOIL_CHECKPOINT,
+  MINIBUS_ARRIVAL_ROUTE,
   MINIBUS_EXIT_ROUTE,
   MinibusDepartureState,
   MinibusStopDef,
@@ -26,7 +27,7 @@ export type DrawSimplePillFn = (
   bold: boolean,
 ) => void;
 
-/** Draws the minibus corridor line (Поликлиника → пер. Васильева → АЗС Лукойл → выезд). */
+/** Draws the full minibus corridor (Усть-Бузулук → Поликлиника → пер. Васильева → АЗС Лукойл → выезд). */
 export function drawMinibusRouteCorridor(
   ctx: CanvasRenderingContext2D,
   project: ScreenProjectFn,
@@ -35,6 +36,24 @@ export function drawMinibusRouteCorridor(
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  // Incoming approach from Ust-Buzuluk side (south)
+  ctx.beginPath();
+  for (let i = 0; i < MINIBUS_ARRIVAL_ROUTE.length; i++) {
+    const pt = project(MINIBUS_ARRIVAL_ROUTE[i][0], MINIBUS_ARRIVAL_ROUTE[i][1]);
+    if (i === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.strokeStyle = 'rgba(14, 165, 233, 0.16)';
+  ctx.lineWidth = 7;
+  ctx.setLineDash([]);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(2, 132, 199, 0.65)';
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([5, 6]);
+  ctx.lineDashOffset = -(now * 0.024);
+  ctx.stroke();
+
+  // Departure corridor toward Lukoil & exit
   ctx.beginPath();
   for (let i = 0; i < MINIBUS_EXIT_ROUTE.length; i++) {
     const pt = project(MINIBUS_EXIT_ROUTE[i][0], MINIBUS_EXIT_ROUTE[i][1]);
@@ -107,7 +126,11 @@ export function drawAnimatedMinibusForeground(
     ctx.restore();
   }
 
-  // 3. Exit highway arrow pill at route end
+  // 3. Approach & exit direction pills
+  const arrStart = MINIBUS_ARRIVAL_ROUTE[0];
+  const arrPt = project(arrStart[0], arrStart[1]);
+  drawPill('⬆️ Из Усть-Бузулука (05:45)', arrPt.x, arrPt.y + 14, '#0ea5e9', false);
+
   const exitLonLat = MINIBUS_EXIT_ROUTE[MINIBUS_EXIT_ROUTE.length - 1];
   const exitPt = project(exitLonLat[0], exitLonLat[1]);
   drawPill('🛣️ Выезд из станицы →', exitPt.x, exitPt.y - 12, '#0284c7', false);

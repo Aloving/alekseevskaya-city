@@ -97,6 +97,7 @@ enum ContentStatus {
 }
 
 enum CommentStatus {
+  PENDING_MODERATION
   PUBLISHED
   HIDDEN
   DELETED

@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { AdminModeService } from './admin-mode.service';
 import { ThreadComment } from './archetype-threads.types';
-import { CityApiService, mapApiComment } from './city-api.service';
+import { CityApiService, mapApiComment, resolveCommentAvatarUrl } from './city-api.service';
 
 const COMMENTS_STORAGE_KEY = 'alex_city_thread_comments_v1';
 const LIKES_STORAGE_KEY = 'alex_city_thread_likes_v1';
@@ -35,6 +36,7 @@ function loadStoredLikes(): Record<string, boolean> {
 @Injectable({ providedIn: 'root' })
 export class ThreadCommentsService {
   private readonly api = inject(CityApiService);
+  private readonly admin = inject(AdminModeService);
   private readonly userCommentsMap = signal<StoredCommentsMap>(loadStoredComments());
   private readonly likedMap = signal<Record<string, boolean>>(loadStoredLikes());
 
@@ -43,20 +45,37 @@ export class ThreadCommentsService {
   }
 
   getMergedComments(threadId: string, seed: readonly ThreadComment[]): readonly ThreadComment[] {
+    const userPending = this.userCommentsMap()[threadId] ?? [];
+    const likes = this.likedMap();
+    const hidden = new Set(this.admin.hiddenCommentIds());
+
     if (this.api.connected()) {
       const dbRows = this.api
         .comments()
         .filter((r) => r.archetype_id === threadId || r.thread_key === `archetype:${threadId}`)
         .map(mapApiComment);
-      return dbRows;
+      const publishedIds = new Set(dbRows.map((c) => c.id));
+      const publishedTexts = new Set(dbRows.map((c) => `${c.author}:${c.text}`));
+      const stillPending = userPending.filter(
+        (p) => !publishedIds.has(p.id) && !publishedTexts.has(`${p.author}:${p.text}`),
+      );
+      const base = dbRows.length > 0 ? dbRows : seed;
+      return [...stillPending, ...base]
+        .filter((c) => !hidden.has(c.id))
+        .map((c) => ({
+          ...c,
+          avatarUrl: resolveCommentAvatarUrl(c.author, c.avatarUrl),
+          likes: c.likes + (likes[c.id] ? 1 : 0),
+        }));
     }
 
-    const userList = this.userCommentsMap()[threadId] ?? [];
-    const likes = this.likedMap();
-    return [...userList, ...seed].map((c) => ({
-      ...c,
-      likes: c.likes + (likes[c.id] ? 1 : 0),
-    }));
+    return [...userPending, ...seed]
+      .filter((c) => !hidden.has(c.id))
+      .map((c) => ({
+        ...c,
+        avatarUrl: resolveCommentAvatarUrl(c.author, c.avatarUrl),
+        likes: c.likes + (likes[c.id] ? 1 : 0),
+      }));
   }
 
   isLiked(commentId: string): boolean {
@@ -69,36 +88,29 @@ export class ThreadCommentsService {
     text: string,
     placeId?: string,
     placeLabel?: string,
+    roleBadge?: string,
   ): ThreadComment | null {
+    if (!this.admin.isAdmin()) return null;
     const cleanText = text.trim();
     if (!cleanText) return null;
     const cleanAuthor = author.trim() || 'Житель станицы';
-
-    if (this.api.connected()) {
-      void this.api.createComment({
-        archetypeId: threadId,
-        authorName: cleanAuthor,
-        body: cleanText,
-        placeId,
-        placeLabel,
-      });
-      return null;
-    }
 
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
     const created: ThreadComment = {
-      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `admin-c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       author: cleanAuthor,
-      roleBadge: 'Станичник',
+      roleBadge: roleBadge?.trim() || 'Станичник',
       avatar: '🌿',
+      avatarUrl: resolveCommentAvatarUrl(cleanAuthor),
       text: cleanText,
       createdAtLabel: `Сегодня, ${hh}:${mm}`,
       likes: 0,
       placeId: placeId || undefined,
       placeLabel: placeLabel || undefined,
       isLocalUser: true,
+      moderationStatus: 'published',
     };
 
     this.userCommentsMap.update((prev) => {
@@ -109,7 +121,34 @@ export class ThreadCommentsService {
       this.persist(COMMENTS_STORAGE_KEY, next);
       return next;
     });
+
+    if (this.api.connected()) {
+      void this.api.createComment({
+        archetypeId: threadId,
+        authorName: cleanAuthor,
+        body: cleanText,
+        placeId,
+        placeLabel,
+      });
+    }
     return created;
+  }
+
+  removeComment(threadId: string, commentId: string): void {
+    if (!this.admin.isAdmin()) return;
+    const existing = this.userCommentsMap()[threadId] ?? [];
+    if (existing.some((c) => c.id === commentId)) {
+      this.userCommentsMap.update((prev) => {
+        const next: StoredCommentsMap = {
+          ...prev,
+          [threadId]: (prev[threadId] ?? []).filter((c) => c.id !== commentId),
+        };
+        this.persist(COMMENTS_STORAGE_KEY, next);
+        return next;
+      });
+    } else {
+      this.admin.hideComment(commentId);
+    }
   }
 
   toggleLike(commentId: string): void {

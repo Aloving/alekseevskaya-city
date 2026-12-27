@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { GlobusCameraConstraints, GlobusPin, GlobusThemeId } from '@lemon/globus-contracts';
 import { GLOBE_THEMES, GLOBE_THEME_LIST } from '@lemon/globus-core';
 import { GlobusViewComponent } from '@lemon/globus-angular';
+import { AdminModeService } from './alexeyevskaya/data/admin-mode.service';
 import {
   ALEXEYEVSKAYA_VILLAGE_DEF,
   ALEX_DEMO_PINS,
@@ -29,6 +30,10 @@ export type AlexViewScale = 'village' | 'globe-context';
   templateUrl: './app.component.html',
 })
 export class AppComponent {
+  readonly admin = inject(AdminModeService);
+  readonly adminCodeDraft = signal('');
+  readonly exportCopied = signal(false);
+
   readonly district = ALEXEYEVSKAYA_VILLAGE_DEF;
   readonly themes = GLOBE_THEME_LIST;
   readonly seasons = SEASON_OPTIONS;
@@ -112,5 +117,21 @@ export class AppComponent {
 
   phaseLabel(): string {
     return this.phases.find((p) => p.id === this.seasonPhase())?.label ?? 'Середина';
+  }
+
+  submitAdminLogin(event: Event): void {
+    event.preventDefault();
+    if (this.admin.login(this.adminCodeDraft())) {
+      this.adminCodeDraft.set('');
+    }
+  }
+
+  copyAdminExport(): void {
+    const json = this.admin.exportOverridesJson();
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(json);
+    }
+    this.exportCopied.set(true);
+    setTimeout(() => this.exportCopied.set(false), 1800);
   }
 }

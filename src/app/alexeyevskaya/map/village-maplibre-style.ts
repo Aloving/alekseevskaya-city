@@ -16,7 +16,7 @@ import {
   getInfluenceAreasForSeason,
   getRoutesForActiveLayers,
 } from '../data/archetypes-layers';
-import { MINIBUS_EXIT_ROUTE } from '../data/minibus-schedule';
+import { MINIBUS_ARRIVAL_ROUTE, MINIBUS_EXIT_ROUTE } from '../data/minibus-schedule';
 import { SeasonId } from '../data/village-seasons';
 import {
   SCHOOL_BUILDING_ID,
@@ -201,10 +201,17 @@ function closeRing(ring: readonly (readonly [number, number])[]): number[][] {
   return pts;
 }
 
-export function buildHeroBuildings3dGeoJson(season: SeasonId, isDark: boolean): GeoJSONSourceSpecification['data'] {
+export function buildHeroBuildings3dGeoJson(
+  season: SeasonId,
+  isDark: boolean,
+  onlyIds?: ReadonlySet<string> | null,
+): GeoJSONSourceSpecification['data'] {
+  const list = onlyIds
+    ? ALEX_REAL_BUILDINGS.filter((b) => onlyIds.has(b.id))
+    : HERO_BUILDINGS;
   return {
     type: 'FeatureCollection',
-    features: HERO_BUILDINGS.map((b) => {
+    features: list.map((b) => {
       const color =
         season === 'winter'
           ? (isDark ? ROLE_COLORS_DARK[b.role] : '#c9ddf0')
@@ -224,6 +231,31 @@ export function buildHeroBuildings3dGeoJson(season: SeasonId, isDark: boolean): 
         },
       };
     }),
+  };
+}
+
+/** Full-area scrim polygon for washing the basemap in a calm white/night veil when a collection is active (Note 27). */
+export function buildCollectionVeilGeoJson(): GeoJSONSourceSpecification['data'] {
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { id: 'collection-veil' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [42.0, 50.1],
+              [42.45, 50.1],
+              [42.45, 50.5],
+              [42.0, 50.5],
+              [42.0, 50.1],
+            ],
+          ],
+        },
+      },
+    ],
   };
 }
 
@@ -368,6 +400,14 @@ export function buildMinibusRouteGeoJson(show: boolean): GeoJSONSourceSpecificat
       ? [
           {
             type: 'Feature',
+            properties: { id: 'minibus-arrival-route', name: 'Заезд 05:45 со стороны Усть-Бузулука → Поликлиника' },
+            geometry: {
+              type: 'LineString',
+              coordinates: MINIBUS_ARRIVAL_ROUTE.map(([lon, lat]) => [lon, lat]),
+            },
+          },
+          {
+            type: 'Feature',
             properties: { id: 'minibus-exit-route', name: 'Выезд маршрутки 06:00 → АЗС Лукойл' },
             geometry: {
               type: 'LineString',
@@ -422,6 +462,8 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
     'alex-running-src': { type: 'geojson', data: buildRunningRoutesGeoJson(opts.season, opts.activeLayers) },
     'alex-minibus-src': { type: 'geojson', data: buildMinibusRouteGeoJson(opts.activeLayers.has('minibus')) },
     'alex-hero-buildings-src': { type: 'geojson', data: buildHeroBuildings3dGeoJson(opts.season, opts.isDark) },
+    'alex-veil-src': { type: 'geojson', data: buildCollectionVeilGeoJson() },
+    'alex-focused-buildings-src': { type: 'geojson', data: EMPTY_GEOJSON },
     'alex-residential-src': {
       type: 'geojson',
       // Lazy-load 3,180 residential polygons ONLY when user switches to 2D->3D or All 3D
@@ -470,54 +512,6 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
       type: 'line',
       source: 'alex-zones-src',
       paint: { 'line-color': ['get', 'color'], 'line-width': opts.showZones ? 2 : 0 },
-    },
-    {
-      id: 'alex-influence-fill',
-      type: 'fill',
-      source: 'alex-influence-src',
-      paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.2 },
-    },
-    {
-      id: 'alex-influence-line',
-      type: 'line',
-      source: 'alex-influence-src',
-      paint: { 'line-color': ['get', 'color'], 'line-width': 2.2, 'line-dasharray': [4, 3] },
-    },
-    {
-      id: 'alex-power-glow',
-      type: 'line',
-      source: 'alex-power-src',
-      paint: { 'line-color': '#facc15', 'line-width': 7, 'line-opacity': 0.28 },
-    },
-    {
-      id: 'alex-power-line',
-      type: 'line',
-      source: 'alex-power-src',
-      paint: { 'line-color': '#eab308', 'line-width': 2.8, 'line-dasharray': [3, 2] },
-    },
-    {
-      id: 'alex-running-glow',
-      type: 'line',
-      source: 'alex-running-src',
-      paint: { 'line-color': '#fb923c', 'line-width': 8, 'line-opacity': 0.25 },
-    },
-    {
-      id: 'alex-running-line',
-      type: 'line',
-      source: 'alex-running-src',
-      paint: { 'line-color': ['get', 'color'], 'line-width': 3.2, 'line-dasharray': [2.5, 2] },
-    },
-    {
-      id: 'alex-minibus-glow',
-      type: 'line',
-      source: 'alex-minibus-src',
-      paint: { 'line-color': '#38bdf8', 'line-width': 8, 'line-opacity': 0.24 },
-    },
-    {
-      id: 'alex-minibus-line',
-      type: 'line',
-      source: 'alex-minibus-src',
-      paint: { 'line-color': '#0284c7', 'line-width': 3, 'line-dasharray': [3, 2] },
     },
     {
       id: 'alex-school-courtyard-fill',
@@ -579,6 +573,7 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
             ? ['get', 'height']
             : ['interpolate', ['linear'], ['zoom'], 15.3, 0, 16.1, ['get', 'height']],
         'fill-extrusion-base': 0,
+        'fill-extrusion-vertical-gradient': true,
         'fill-extrusion-opacity': opts.isDark ? 0.78 : 0.84,
       },
     },
@@ -596,6 +591,7 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
         ],
         'fill-extrusion-height': ['get', 'height'],
         'fill-extrusion-base': 0,
+        'fill-extrusion-vertical-gradient': true,
         'fill-extrusion-opacity': opts.isDark ? 0.9 : 0.94,
       },
     },
@@ -607,6 +603,84 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
         'fill-extrusion-color': ['get', 'color'],
         'fill-extrusion-height': ['get', 'height'],
         'fill-extrusion-base': ['get', 'base'],
+        'fill-extrusion-vertical-gradient': true,
+        'fill-extrusion-opacity': 0.97,
+      },
+    },
+    // Soft white/night scrim veil over basemap & background buildings when a collection is focused (Note 27)
+    {
+      id: 'alex-collection-veil',
+      type: 'fill',
+      source: 'alex-veil-src',
+      paint: {
+        'fill-color': opts.isDark ? '#0f172a' : '#ffffff',
+        'fill-opacity': 0,
+      },
+    },
+    // Active collection zones, routes & highlighted buildings render CRISP above the white veil!
+    {
+      id: 'alex-influence-fill',
+      type: 'fill',
+      source: 'alex-influence-src',
+      paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.08 },
+    },
+    {
+      id: 'alex-influence-line',
+      type: 'line',
+      source: 'alex-influence-src',
+      paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-opacity': 0.48, 'line-dasharray': [5, 4] },
+    },
+    {
+      id: 'alex-power-glow',
+      type: 'line',
+      source: 'alex-power-src',
+      paint: { 'line-color': '#facc15', 'line-width': 7, 'line-opacity': 0.28 },
+    },
+    {
+      id: 'alex-power-line',
+      type: 'line',
+      source: 'alex-power-src',
+      paint: { 'line-color': '#eab308', 'line-width': 2.8, 'line-dasharray': [3, 2] },
+    },
+    {
+      id: 'alex-running-glow',
+      type: 'line',
+      source: 'alex-running-src',
+      paint: { 'line-color': ['get', 'color'], 'line-width': 8, 'line-opacity': 0.24 },
+    },
+    {
+      id: 'alex-running-line',
+      type: 'line',
+      source: 'alex-running-src',
+      paint: { 'line-color': ['get', 'color'], 'line-width': 3.4, 'line-dasharray': [2.5, 2] },
+    },
+    {
+      id: 'alex-minibus-glow',
+      type: 'line',
+      source: 'alex-minibus-src',
+      paint: { 'line-color': '#38bdf8', 'line-width': 8, 'line-opacity': 0.24 },
+    },
+    {
+      id: 'alex-minibus-line',
+      type: 'line',
+      source: 'alex-minibus-src',
+      paint: { 'line-color': '#0284c7', 'line-width': 3, 'line-dasharray': [3, 2] },
+    },
+    {
+      id: 'alex-focused-buildings-3d',
+      type: 'fill-extrusion',
+      source: 'alex-focused-buildings-src',
+      minzoom: 12.2,
+      paint: {
+        'fill-extrusion-color': [
+          'case',
+          ['==', ['get', 'id'], opts.activeBuildingId ?? ''],
+          '#f59e0b',
+          ['get', 'color'],
+        ],
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': 0,
+        'fill-extrusion-vertical-gradient': true,
         'fill-extrusion-opacity': 0.97,
       },
     },

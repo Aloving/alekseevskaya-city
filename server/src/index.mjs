@@ -297,11 +297,11 @@ async function handleRequest(req, res) {
       `INSERT INTO comments (
          id, thread_key, archetype_id, place_id, article_id, place_label,
          author_name, role_badge, avatar, body, likes_count, status
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,'PUBLISHED')
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,'PENDING_MODERATION')
        RETURNING *`,
       [id, threadKey, archetypeId, placeId, articleId, placeLabel, authorName, roleBadge, avatar, text],
     );
-    return sendJson(res, 201, { item: inserted.rows[0] });
+    return sendJson(res, 201, { item: inserted.rows[0], moderationStatus: 'pending' });
   }
 
   const likeMatch = req.method === 'POST' && pathname.match(/^\/api\/comments\/([^/]+)\/like$/);
@@ -362,15 +362,19 @@ async function handleRequest(req, res) {
     const dateLabel = body.dateLabel ? String(body.dateLabel).trim() : 'Только что';
     const isPinned = Boolean(body.isPinned);
 
+    const isAutoActive = source !== 'COMMUNITY';
     const inserted = await pool.query(
       `INSERT INTO bus_messages (
          id, kind, is_pinned, title, body, icon, accent_color,
          source, source_label, place_id, archetype_id, seasons, date_label, is_active
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'{WINTER,SPRING,SUMMER,AUTUMN}',$12,TRUE)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'{WINTER,SPRING,SUMMER,AUTUMN}',$12,$13)
        RETURNING *`,
-      [id, kind, isPinned, title, text, icon, accentColor, source, sourceLabel, placeId, archetypeId, dateLabel],
+      [id, kind, isPinned, title, text, icon, accentColor, source, sourceLabel, placeId, archetypeId, dateLabel, isAutoActive],
     );
-    return sendJson(res, 201, { item: inserted.rows[0] });
+    return sendJson(res, 201, {
+      item: inserted.rows[0],
+      moderationStatus: isAutoActive ? 'published' : 'pending',
+    });
   }
 
   if (!pathname.startsWith('/api/')) {

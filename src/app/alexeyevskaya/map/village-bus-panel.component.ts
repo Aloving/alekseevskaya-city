@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { AdminModeService } from '../data/admin-mode.service';
 import {
   BusFilterTab,
   BusItemKind,
@@ -15,6 +16,7 @@ import { VillagePlaceEntry } from '../data/village-places.catalog';
 })
 export class VillageBusPanelComponent {
   private readonly busSvc = inject(VillageBusService);
+  readonly admin = inject(AdminModeService);
 
   readonly items = input.required<readonly VillageBusItem[]>();
   readonly places = input<readonly VillagePlaceEntry[]>([]);
@@ -48,8 +50,14 @@ export class VillageBusPanelComponent {
     this.selectItem.emit(item);
   }
 
+  onRemoveItem(item: VillageBusItem, event: MouseEvent): void {
+    event.stopPropagation();
+    this.busSvc.removeMessage(item);
+  }
+
   async submitMessage(event: Event): Promise<void> {
     event.preventDefault();
+    if (!this.admin.isAdmin()) return;
     const title = this.draftTitle().trim();
     const body = this.draftBody().trim();
     if (!title || !body) return;

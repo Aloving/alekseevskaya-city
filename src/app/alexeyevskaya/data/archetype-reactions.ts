@@ -63,6 +63,38 @@ export const ALEX_CITY_ARCHETYPES: readonly CityArchetypeDef[] = [
     activeHint: 'Откройте подборку, чтобы увидеть часы работы РЭС, телефоны и местных мастеров.',
   },
   {
+    id: 'medical',
+    name: 'Медицина и аптеки',
+    role: 'Поликлиника ЦРБ, 2 стоматологии, анализы, рентген и аптеки',
+    collectionGroup: 'everyday',
+    collectionSubtitle: 'ЦРБ, стоматологии, анализы, рентген, ветклиника',
+    curatorBadge: 'справка',
+    emoji: '🏥',
+    accentColor: '#0d9488',
+    lat: 50.2932,
+    lon: 42.1866,
+    zoneIds: [],
+    influenceLayer: 'medical',
+    bio: 'Единая медицинская справка станицы: Поликлиника и ЦРБ, сдача анализов, рентген, две стоматологии, 4 аптеки и районная ветклиника.',
+    activeHint: 'Включите подборку, чтобы увидеть все медицинские точки, аптеки и часы приёма.',
+  },
+  {
+    id: 'construction',
+    name: 'Стройка и хозтовары',
+    role: 'Стройбазы, стройматериалы и хозтовары станицы',
+    collectionGroup: 'everyday',
+    collectionSubtitle: 'Стройбазы, металл, лес и хозтовары',
+    curatorBadge: 'стройбазы',
+    emoji: '🧱',
+    accentColor: '#b45309',
+    lat: 50.2988,
+    lon: 42.1885,
+    zoneIds: [],
+    influenceLayer: 'construction',
+    bio: 'Строительные базы на выездах из станицы, Металдонстрой и Хозтовары в центре — лес, металл, сухие смеси, крепёж и садово-хозяйственный инвентарь.',
+    activeHint: 'Подсвечивает все строительные базы, Металдонстрой и Хозтовары на карте.',
+  },
+  {
     id: 'fisher',
     name: 'Рыбалка',
     role: 'Знаток Чиганака, Остролучки, Цаплино и Моховца',
@@ -175,7 +207,7 @@ export const ALEX_CITY_ARCHETYPES: readonly CityArchetypeDef[] = [
     name: 'Пляжи Бузулука',
     role: 'Завсегдатай пляжей Бузулука и Остролучки',
     collectionGroup: 'nature',
-    collectionSubtitle: 'Пляж 1 у моста и Остролучка',
+    collectionSubtitle: 'Пляж 1, Остролучка, Пристань и Чиганак',
     curatorName: 'Пляжник',
     curatorBadge: 'Пляжник',
     emoji: '🏖️',
@@ -183,9 +215,43 @@ export const ALEX_CITY_ARCHETYPES: readonly CityArchetypeDef[] = [
     lat: 50.28995,
     lon: 42.17635,
     zoneIds: ['buzuluk-river'],
-    influenceLayer: 'events',
-    bio: 'Появляется с наступлением лета на пляжах у моста и на Остролучке — зовёт купаться в жаркие дни.',
+    influenceLayer: 'beaches',
+    bio: 'Красивая подборка летних пляжей Бузулука и Чиганака с карточками берега, условиями купания и советами станичников.',
     activeHint: 'Активен летом при ясной тёплой погоде.',
+  },
+  {
+    id: 'hunter',
+    name: 'Охота и сезоны',
+    role: 'Знаток охотничьих сезонов и степных угодий',
+    collectionGroup: 'nature',
+    collectionSubtitle: 'Сезоны, угодья, трофеи, статьи и чат',
+    curatorName: 'Охотник',
+    curatorBadge: 'Охотник',
+    emoji: '🦌',
+    accentColor: '#92400e',
+    lat: 50.2825,
+    lon: 42.2145,
+    zoneIds: [],
+    influenceLayer: 'hunting',
+    bio: 'Календарь охотничьих сезонов Алексеевского района, карта угодий за чертой станицы, фото с трофеями, памятки и живой чат охотников.',
+    activeHint: 'Откройте подборку, чтобы посмотреть календарь сезонов и границы угодий.',
+  },
+  {
+    id: 'shepherd',
+    name: 'Выгул скота',
+    role: 'Пастух · Два гурта коров (к мосту и к дамбе)',
+    collectionGroup: 'nature',
+    collectionSubtitle: 'Расписание 2 гуртов: мост и конец Набережной',
+    curatorName: 'Пастух',
+    curatorBadge: 'Пастух',
+    emoji: '🐄',
+    accentColor: '#65a30d',
+    lat: 50.2932,
+    lon: 42.1778,
+    zoneIds: ['buzuluk-river'],
+    influenceLayer: 'grazing',
+    bio: 'Расписание выгона и возвращения двух стад коров с разных концов Алексеевки: Гурт №1 идёт в сторону моста Бузулука, Гурт №2 — по ул. Набережной до дамбы.',
+    activeHint: 'Откройте подборку, чтобы сверить часы сбора и прогона по Набережной.',
   },
   {
     id: 'forester',
@@ -444,6 +510,82 @@ export function evaluateArchetypeState(
           : season === 'autumn'
             ? 'У Цаплино поспел шиповник и боярышник — отличный витаминный сбор на зиму.'
             : 'На пойменном лугу Бузулука распускаются первые весенние травы и ромашка.',
+        visibleOnMap: true,
+      };
+    }
+
+    case 'medical': {
+      return {
+        archetype: arch, ...coords, mood: 'active',
+        statusBadge: '🏥 ЦРБ · 2 стомат. · 4 аптеки',
+        speech: 'Все медучреждения станицы: Поликлиника и стационар ЦРБ, лаборатория анализов, рентген, две стоматологии, 4 аптеки и ветклиника у плотины.',
+        visibleOnMap: true,
+      };
+    }
+
+    case 'construction': {
+      return {
+        archetype: arch, ...coords, mood: 'active',
+        statusBadge: '🧱 5 стройбаз и хозтоваров',
+        speech: 'Стройматериалы, лес, металл и хозтовары: базы на северном и южном выездах (Строймастер, Коммунальная 36, Красногвардейская 2Б), Металдонстрой и Хозтовары в центре.',
+        visibleOnMap: true,
+      };
+    }
+
+    case 'hunter': {
+      if (season === 'autumn') {
+        return {
+          archetype: arch, ...coords, mood: 'hot',
+          statusBadge: '🦆 Осенний пролёт открыт',
+          speech: 'Главный охотничий сезон в Алексеевском районе: осенний пролёт утки на пойме и полевая дичь в восточной степи!',
+          visibleOnMap: true,
+        };
+      }
+      if (season === 'winter') {
+        return {
+          archetype: arch, ...coords, mood: 'active',
+          statusBadge: '🦊 Тропа на пушного',
+          speech: 'Зимний сезон по первому снегу: заяц-русак и лисица в восточных балках. Не забывайте путёвку и яркий жилет!',
+          visibleOnMap: true,
+        };
+      }
+      if (season === 'spring') {
+        return {
+          archetype: arch, ...coords, mood: 'hot',
+          statusBadge: '🦆 Весеннее окно 10 дн.',
+          speech: 'Короткое весеннее окно на селезня с подсадной и вальдшнепа на тяге — проверяйте приказ по Волгоградской области.',
+          visibleOnMap: true,
+        };
+      }
+      return {
+        archetype: arch, ...coords, mood: 'calm',
+        statusBadge: '🗓️ Подготовка к августу',
+        speech: 'Летнее межсезонье тишины: готовим снаряжение, тренируем собак и ждём августовского открытия по полевой дичи.',
+        visibleOnMap: true,
+      };
+    }
+
+    case 'shepherd': {
+      if (season === 'winter') {
+        return {
+          archetype: arch, ...coords, mood: 'offseason',
+          statusBadge: '❄️ Стойловый сезон',
+          speech: 'Зимой коровы на тёплых дворах — выгон двух гуртов к мосту и к дамбе возобновим весной в апреле.',
+          visibleOnMap: true,
+        };
+      }
+      if (cond === 'storm') {
+        return {
+          archetype: arch, ...coords, mood: 'alert',
+          statusBadge: '⛈️ Гоним стадо раньше!',
+          speech: 'Надвигается гроза — оба гурта (от моста и от дамбы) возвращаются по Набережной раньше расписания!',
+          visibleOnMap: true,
+        };
+      }
+      return {
+        archetype: arch, ...coords, mood: 'active',
+        statusBadge: '🐄 2 гурта · 06:00 и 06:15',
+        speech: 'Два гурта с разных концов Алексеевки: №1 уходит в сторону моста Бузулука (06:00), №2 — по всей ул. Набережной до дамбы (06:15).',
         visibleOnMap: true,
       };
     }

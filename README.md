@@ -12,6 +12,6 @@
 ## Запуск
 ```bash
 npm install
-npm start        # http://localhost:5020
+npm start        # http://0.0.0.0:4320 (Projectarium: http://192.168.56.10:4320)
 npm run build
 ```

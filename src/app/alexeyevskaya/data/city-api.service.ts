@@ -78,12 +78,55 @@ function formatCreatedLabel(iso: string): string {
   return `${dd}.${mo}, ${hh}:${mm}`;
 }
 
+const AUTHOR_AVATAR_MAP: Readonly<Record<string, string>> = {
+  денис: 'avatars/av-denis.svg',
+  ольга: 'avatars/av-olga.svg',
+  баба: 'avatars/av-nina.svg',
+  нина: 'avatars/av-nina.svg',
+  сергей: 'avatars/av-sergey.svg',
+  анна: 'avatars/av-anna.svg',
+  лесник: 'avatars/av-petr.svg',
+  пётр: 'avatars/av-petr.svg',
+  артём: 'avatars/av-artem.svg',
+  мария: 'avatars/av-maria.svg',
+  илья: 'avatars/av-ilya.svg',
+  елена: 'avatars/av-elena.svg',
+  максим: 'avatars/av-viktor.svg',
+  николай: 'avatars/av-nikolay.svg',
+  владимир: 'avatars/av-sergey.svg',
+  галина: 'avatars/av-galina.svg',
+  виктор: 'avatars/av-viktor.svg',
+  пастух: 'avatars/av-vasily.svg',
+  василий: 'avatars/av-vasily.svg',
+  александр: 'avatars/av-denis.svg',
+};
+
+const FALLBACK_AVATARS = [
+  'avatars/av-guest-1.svg',
+  'avatars/av-guest-2.svg',
+  'avatars/av-anna.svg',
+  'avatars/av-viktor.svg',
+  'avatars/av-maria.svg',
+  'avatars/av-artem.svg',
+] as const;
+
+/** Resolves a crisp illustrated villager portrait SVG for any comment author (Notes 33 & 35). */
+export function resolveCommentAvatarUrl(author: string, explicitUrl?: string): string {
+  if (explicitUrl) return explicitUrl;
+  const firstWord = author.trim().toLowerCase().split(/[\s·,]+/)[0] || '';
+  if (AUTHOR_AVATAR_MAP[firstWord]) return AUTHOR_AVATAR_MAP[firstWord];
+  let hash = 0;
+  for (let i = 0; i < author.length; i++) hash = (hash * 31 + author.charCodeAt(i)) | 0;
+  return FALLBACK_AVATARS[Math.abs(hash) % FALLBACK_AVATARS.length];
+}
+
 export function mapApiComment(row: ApiCommentRow): ThreadComment {
   return {
     id: row.id,
     author: row.author_name,
     roleBadge: row.role_badge,
     avatar: row.avatar,
+    avatarUrl: resolveCommentAvatarUrl(row.author_name),
     text: row.body,
     createdAtLabel: formatCreatedLabel(row.created_at),
     likes: row.likes_count,
@@ -168,12 +211,11 @@ export class CityApiService {
         signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) return null;
-      const data = (await res.json()) as { item: ApiCommentRow };
-      if (data.item) {
+      const data = (await res.json()) as { item: ApiCommentRow; moderationStatus?: 'pending' | 'published' };
+      if (data.item && data.moderationStatus !== 'pending') {
         this.comments.update((prev) => [data.item, ...prev]);
-        return data.item;
       }
-      return null;
+      return data.item ?? null;
     } catch {
       return null;
     }
@@ -201,12 +243,11 @@ export class CityApiService {
         signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) return null;
-      const data = (await res.json()) as { item: ApiBusMessageRow };
-      if (data.item) {
+      const data = (await res.json()) as { item: ApiBusMessageRow; moderationStatus?: 'pending' | 'published' };
+      if (data.item && data.moderationStatus !== 'pending') {
         this.busMessages.update((prev) => [data.item, ...prev]);
-        return data.item;
       }
-      return null;
+      return data.item ?? null;
     } catch {
       return null;
     }

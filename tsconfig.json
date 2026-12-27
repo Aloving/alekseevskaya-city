@@ -20,6 +20,8 @@
     "paths": {
       "@angular/*": ["./node_modules/@angular/*"],
       "tslib": ["./node_modules/tslib"],
+      "@city-map-core": ["./src/app/core/index.ts"],
+      "@map-pack-alekseevskaya": ["./src/app/map-packs/alekseevskaya/index.ts"],
       "@lemon/globus-contracts": ["../lemon-globus/packages/globus-contracts/src/index.ts"],
       "@lemon/globus-core": ["../lemon-globus/packages/globus-core/src/index.ts"],
       "@lemon/globus-angular": ["../lemon-globus/packages/globus-angular/src/index.ts"]

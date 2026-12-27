@@ -1,4 +1,7 @@
 import { bootstrapApplication } from '@angular/platform-browser';
+import { provideAlexeyevskayaMapPack } from '@map-pack-alekseevskaya';
 import { AppComponent } from './app/app.component';
 
-bootstrapApplication(AppComponent).catch((err) => console.error(err));
+bootstrapApplication(AppComponent, {
+  providers: [provideAlexeyevskayaMapPack()],
+}).catch((err) => console.error(err));

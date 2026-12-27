@@ -71,7 +71,78 @@
         </button>
       }
     </div>
+
+    <div class="globe-seg ml-auto" role="group" aria-label="Режим доступа">
+      @if (admin.isAdmin()) {
+        <span class="city-admin-pill" title="Админ-режим активен: доступно редактирование шины, комментариев и карточек">
+          🛡️ Админ
+          @if (admin.overrideCount() > 0) {
+            <span class="opacity-75">({{ admin.overrideCount() }})</span>
+          }
+        </span>
+        @if (admin.overrideCount() > 0) {
+          <button
+            type="button"
+            class="globe-pill"
+            (click)="copyAdminExport()"
+            title="Скопировать JSON всех правок контента в буфер"
+          >
+            {{ exportCopied() ? '✅ Скопировано' : '📋 Экспорт' }}
+          </button>
+        }
+        <button
+          type="button"
+          class="globe-pill"
+          (click)="admin.logout()"
+          title="Вернуться в публичный режим (только просмотр)"
+        >
+          Выйти
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="globe-pill opacity-75 hover:opacity-100"
+          (click)="admin.openLoginModal()"
+          title="Вход в режим администратора для редактирования шины, описаний, расписаний и галерей"
+        >
+          🛡️ <span class="hidden lg:inline">Админ</span>
+        </button>
+      }
+    </div>
   </header>
+
+  @if (admin.loginModalOpen()) {
+    <div class="city-admin-backdrop" (click)="admin.closeLoginModal()">
+      <form
+        class="globe-panel city-admin-modal"
+        [class.globe-panel--dark]="activeTheme().isDark"
+        (click)="$event.stopPropagation()"
+        (submit)="submitAdminLogin($event)"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-bold">🛡️ Режим администратора</h3>
+          <button type="button" class="globe-icon-btn" (click)="admin.closeLoginModal()" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="mt-1.5 text-[10.5px] leading-snug opacity-75">
+          В публичной версии посетители могут только просматривать карту. Войдите, чтобы редактировать шину событий, комментарии, расписание, описания, сноски и галереи.
+        </p>
+        <div class="mt-2.5 flex gap-1.5">
+          <input
+            type="password"
+            class="city-input flex-1"
+            placeholder="Код доступа (демо: 2026)"
+            [value]="adminCodeDraft()"
+            (input)="adminCodeDraft.set($any($event.target).value)"
+            autofocus
+          />
+          <button type="submit" class="globe-pill is-accent shrink-0">Войти</button>
+        </div>
+        @if (admin.loginError(); as err) {
+          <p class="mt-1.5 text-[10px] text-rose-500">{{ err }}</p>
+        }
+      </form>
+    </div>
+  }
 
   <!-- Main Stage -->
   <main class="city-stage">

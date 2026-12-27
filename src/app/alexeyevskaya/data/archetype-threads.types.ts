@@ -34,12 +34,14 @@ export interface ThreadComment {
   readonly author: string;
   readonly roleBadge: string;
   readonly avatar: string;
+  readonly avatarUrl?: string;
   readonly text: string;
   readonly createdAtLabel: string;
   readonly likes: number;
   readonly placeId?: string;
   readonly placeLabel?: string;
   readonly isLocalUser?: boolean;
+  readonly moderationStatus?: 'published' | 'pending';
 }
 
 export interface ThreadArticleSection {
@@ -62,7 +64,7 @@ export interface ThreadArticle {
 
 export interface ThreadQuickPlace {
   readonly id: string;
-  readonly kind: 'herb' | 'area' | 'minibus';
+  readonly kind: 'herb' | 'area' | 'minibus' | 'thematic' | 'beach';
   readonly title: string;
   readonly subtitle: string;
   readonly emoji: string;
@@ -78,6 +80,7 @@ export interface ArchetypeThreadConfig {
   readonly archetypeId: string;
   readonly headline: string;
   readonly summary: string;
+  readonly defaultTab?: 'comments' | 'places' | 'gallery' | 'articles';
   readonly highlightLayers: readonly InfluenceLayerId[];
   readonly upcomingEvents: readonly ThreadEventItem[];
   readonly seedComments: readonly ThreadComment[];

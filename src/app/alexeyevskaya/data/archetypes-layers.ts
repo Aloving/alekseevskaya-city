@@ -6,13 +6,19 @@ export type InfluenceLayerId =
   | 'shops'
   | 'minibus'
   | 'tech-repair'
+  | 'medical'
+  | 'construction'
   | 'running'
   | 'power-grid'
   | 'fishing'
+  | 'beaches'
+  | 'hunting'
   | 'mushrooms'
+  | 'forest-trails'
   | 'herbs'
   | 'gardens'
   | 'farming'
+  | 'grazing'
   | 'events';
 
 export interface InfluenceLayerDef {
@@ -30,13 +36,19 @@ export const CITY_INFLUENCE_LAYERS: readonly InfluenceLayerDef[] = [
   { id: 'shops', label: 'Магазины и часы', shortLabel: 'Магазины', icon: '🏪', accentColor: '#d97706', activeByDefault: true },
   { id: 'minibus', label: 'Маршрутки и рейсы', shortLabel: 'Маршрутки', icon: '🚐', accentColor: '#0ea5e9', activeByDefault: true },
   { id: 'tech-repair', label: 'Компьютеры и Ремонт', shortLabel: 'ПК и Ремонт', icon: '💻', accentColor: '#6366f1', archetypeId: 'tech-master', activeByDefault: false },
+  { id: 'medical', label: 'Медицина, стоматологии и аптеки', shortLabel: 'Медицина', icon: '🏥', accentColor: '#0d9488', archetypeId: 'medical', activeByDefault: false },
+  { id: 'construction', label: 'Стройка и хозтовары', shortLabel: 'Стройка', icon: '🧱', accentColor: '#b45309', archetypeId: 'construction', activeByDefault: false },
   { id: 'running', label: 'Спорт и маршруты', shortLabel: 'Спорт', icon: '🏃', accentColor: '#f97316', archetypeId: 'runner', activeByDefault: false },
   { id: 'fishing', label: 'Рыбалка', shortLabel: 'Рыбалка', icon: '🎣', accentColor: '#0284c7', archetypeId: 'fisher', activeByDefault: true },
+  { id: 'beaches', label: 'Пляжи Бузулука', shortLabel: 'Пляжи', icon: '🏖️', accentColor: '#06b6d4', archetypeId: 'beachgoer', activeByDefault: false },
+  { id: 'hunting', label: 'Охота и охотничьи сезоны', shortLabel: 'Охота', icon: '🦌', accentColor: '#92400e', archetypeId: 'hunter', activeByDefault: false },
   { id: 'power-grid', label: 'Электрики и РЭС', shortLabel: 'Электрики', icon: '⚡', accentColor: '#eab308', archetypeId: 'electrician', activeByDefault: false },
   { id: 'mushrooms', label: 'Грибной лес', shortLabel: 'Грибы', icon: '🍄', accentColor: '#15803d', archetypeId: 'mushroomer', activeByDefault: false },
+  { id: 'forest-trails', label: 'Лесные тропы и посты', shortLabel: 'Лес', icon: '🌲', accentColor: '#166534', archetypeId: 'forester', activeByDefault: false },
   { id: 'herbs', label: 'Точки трав и чая', shortLabel: 'Травы', icon: '🌿', accentColor: '#10b981', archetypeId: 'herbalist', activeByDefault: false },
   { id: 'gardens', label: 'Огороды', shortLabel: 'Огороды', icon: '🌱', accentColor: '#65a30d', archetypeId: 'gardener', activeByDefault: false },
   { id: 'farming', label: 'Поля фермера', shortLabel: 'Поля', icon: '🚜', accentColor: '#ca8a04', archetypeId: 'farmer', activeByDefault: false },
+  { id: 'grazing', label: 'Выгул скота (2 гурта)', shortLabel: 'Выгул скота', icon: '🐄', accentColor: '#84cc16', archetypeId: 'shepherd', activeByDefault: false },
 ];
 
 export interface PowerLineDef {
@@ -72,6 +84,7 @@ export interface HerbSpotDef {
   readonly harvestWindow: string;
   readonly tips: string;
   readonly gallery: readonly MediaGalleryItem[];
+  readonly parentArchetypeId?: 'herbalist' | 'mushroomer' | 'forester';
 }
 
 export const MONTH_SHORT_RU = ['Я', 'Ф', 'М', 'А', 'М', 'И', 'И', 'А', 'С', 'О', 'Н', 'Д'] as const;
@@ -110,7 +123,7 @@ export function evaluateHarvestWindow(months: readonly number[], season: SeasonI
 
 export interface RunningRouteDef {
   readonly id: string;
-  readonly layer: 'running' | 'tech-repair';
+  readonly layer: 'running' | 'tech-repair' | 'grazing' | 'construction';
   readonly name: string;
   readonly badgeText: string;
   readonly distanceKm: number;
@@ -141,7 +154,7 @@ export interface ThematicSpotDef {
 
 export interface InfluenceAreaDef {
   readonly id: string;
-  readonly layer: 'mushrooms' | 'gardens' | 'farming';
+  readonly layer: 'mushrooms' | 'gardens' | 'farming' | 'construction' | 'hunting' | 'grazing';
   readonly name: string;
   readonly subtitle: string;
   readonly emoji: string;
@@ -151,6 +164,320 @@ export interface InfluenceAreaDef {
   readonly description: string;
   readonly seasons: readonly SeasonId[];
 }
+
+export interface BeachCardDef {
+  readonly id: string;
+  readonly name: string;
+  readonly subtitle: string;
+  readonly emoji: string;
+  readonly accentColor: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly photoUrl: string;
+  readonly waterHint: string;
+  readonly shoreType: string;
+  readonly tags: readonly string[];
+  readonly description: string;
+  readonly bestTime: string;
+}
+
+export interface HuntingSeasonDef {
+  readonly id: string;
+  readonly title: string;
+  readonly emoji: string;
+  readonly windowShort: string;
+  readonly months: readonly number[];
+  readonly accentColor: string;
+  readonly gameList: readonly string[];
+  readonly rulesNote: string;
+}
+
+/** Scenic Buzuluk & Tsaplino beach cards for the enhanced Beaches modal (Note 17). */
+export const BUZULUK_BEACHES: readonly BeachCardDef[] = [
+  {
+    id: 'beach-bridge-1',
+    name: 'Пляж 1 у моста Бузулука',
+    subtitle: 'Песчаная коса · 5 мин от центра',
+    emoji: '🏖️',
+    accentColor: '#06b6d4',
+    lat: 50.28995,
+    lon: 42.17635,
+    photoUrl: 'places/fishing/buzuluk_summer.jpg',
+    waterHint: 'Умеренное течение · пологий вход',
+    shoreType: 'Тёплый речной песок',
+    tags: ['Для детей', 'Волейбол', 'Песок', 'Близко к центру'],
+    description: 'Главный станичный пляж рядом с мостом на Поклоновский: мягкий светлый песок, удобный пологий заход и просторная площадка.',
+    bestTime: 'Июнь–Август · лучше до 11:30 и после 16:00',
+  },
+  {
+    id: 'beach-ostroluchka-1',
+    name: 'Пляж Остролучка (Отмель)',
+    subtitle: 'Тихая излучина Бузулука · тень от ив',
+    emoji: '⛱️',
+    accentColor: '#0ea5e9',
+    lat: 50.296086,
+    lon: 42.169878,
+    photoUrl: 'places/fishing/ostroluchka_1.jpg',
+    waterHint: 'Чистая проточная вода · 0.6–1.3 м',
+    shoreType: 'Песок и зелёный берег',
+    tags: ['Тень от ив', 'Тихая бухта', 'Семейный отдых'],
+    description: 'Любимая летняя поляна у излучины Бузулука: естественная тень ив в полуденный зной, мелкий заход и кристально чистая речная вода.',
+    bestTime: 'В ясную погоду от +23°C',
+  },
+  {
+    id: 'beach-ostroluchka-2',
+    name: 'Остролучка 2 (Пристань)',
+    subtitle: 'Глубокий плёс · для любителей поплавать',
+    emoji: '⚓',
+    accentColor: '#0284c7',
+    lat: 50.295794,
+    lon: 42.165458,
+    photoUrl: 'places/fishing/ostroluchka_2.jpg',
+    waterHint: 'Глубина 1.5–3.0 м · освежающая вода',
+    shoreType: 'Высокий живописный берег',
+    tags: ['Глубоко', 'Закаты', 'Купание + рыбалка'],
+    description: 'Живописный плёс выше по течению Бузулука с освежающей водой, красивыми закатами и спокойной атмосферой вдали от шума.',
+    bestTime: 'Вторая половина дня и вечер',
+  },
+  {
+    id: 'beach-chiganak',
+    name: 'Берег Чиганака',
+    subtitle: 'Тихая заводь у кувшинок',
+    emoji: '🪷',
+    accentColor: '#0891b2',
+    lat: 50.29778,
+    lon: 42.172657,
+    photoUrl: 'places/fishing/chiganak.jpg',
+    waterHint: 'Без течения · быстро прогревается',
+    shoreType: 'Зелёный берег и мостки',
+    tags: ['Тёплая вода', 'Пикник', 'Рядом со станицей'],
+    description: 'Спокойная прогреваемая вода без сильного течения — сюда приходят позагорать в начале лета, когда русло Бузулука ещё прохладное.',
+    bestTime: 'С конца мая по август',
+  },
+];
+
+export interface GardenerProductCard {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly priceHint: string;
+  readonly tag: string;
+  readonly emoji: string;
+  readonly photoUrl: string;
+  readonly shopId: string;
+  readonly shopName: string;
+}
+
+/** Compact products gallery inside the enriched Gardener modal (Note 26). */
+export const GARDENER_PRODUCTS_GALLERY: readonly GardenerProductCard[] = [
+  {
+    id: 'gp-seeds',
+    title: 'Семена перца и томатов',
+    subtitle: 'Ранние и степные сорта',
+    priceHint: 'от 35 ₽',
+    tag: 'Посев фев–мар',
+    emoji: '🌶️',
+    photoUrl: 'places/shop-hardware.svg',
+    shopId: 'shop-hoztovary',
+    shopName: 'Хозтовары · Советский, 35',
+  },
+  {
+    id: 'gp-pots',
+    title: 'Стаканчики, кассеты и плёнка',
+    subtitle: 'Всё для пикировки рассады',
+    priceHint: 'от 59 ₽',
+    tag: 'Хит весны',
+    emoji: '🌱',
+    photoUrl: 'places/shop-grocery.svg',
+    shopId: 'shop-safari-fixprice',
+    shopName: 'Fix Price · ТЦ «Сафари»',
+  },
+  {
+    id: 'gp-tools',
+    title: 'Шланги, опрыскиватели, лопаты',
+    subtitle: 'Полив и садовый инструмент',
+    priceHint: 'в наличии',
+    tag: 'Инвентарь',
+    emoji: '🚿',
+    photoUrl: 'places/shop-hardware.svg',
+    shopId: 'shop-metaldonstroy',
+    shopName: 'Металдонстрой',
+  },
+  {
+    id: 'gp-seedlings',
+    title: 'Домашняя рассада и саженцы',
+    subtitle: 'Перец, томаты, огурцы с грядки',
+    priceHint: 'по пятницам',
+    tag: 'Базар Пт',
+    emoji: '🍅',
+    photoUrl: 'places/nature-event.svg',
+    shopId: 'shop-friday-bazaar',
+    shopName: 'Пятничный базар',
+  },
+  {
+    id: 'gp-greenhouse',
+    title: 'Дуги, агроволокно, поликарбонат',
+    subtitle: 'Защита от ночных заморозков',
+    priceHint: 'удобный выезд',
+    tag: 'Теплицы',
+    emoji: '🧱',
+    photoUrl: 'places/shop-hardware.svg',
+    shopId: 'shop-stroymaster',
+    shopName: 'Строймастер · Ленина, 72',
+  },
+];
+
+export interface CattleHerdSlot {
+  readonly time: string;
+  readonly label: string;
+  readonly detail: string;
+}
+
+export interface CattleHerdDef {
+  readonly id: string;
+  readonly name: string;
+  readonly directionShort: string;
+  readonly endOfVillage: string;
+  readonly emoji: string;
+  readonly accentColor: string;
+  readonly routeId: string;
+  readonly areaId: string;
+  readonly focusLat: number;
+  readonly focusLon: number;
+  readonly morningStartMin: number;
+  readonly morningEndMin: number;
+  readonly eveningStartMin: number;
+  readonly eveningEndMin: number;
+  readonly summary: string;
+  readonly slots: readonly CattleHerdSlot[];
+  readonly driverNote: string;
+}
+
+/** Two local cow herds departing from opposite ends of Stanitsa Alexeyevskaya (Note 28). */
+export const CATTLE_HERDS: readonly CattleHerdDef[] = [
+  {
+    id: 'herd-bridge',
+    name: 'Гурт №1 · В сторону моста',
+    directionShort: 'Южный конец → Мост через Бузулук',
+    endOfVillage: 'Юго-запад станицы (пер. Гулина / Советский пер.)',
+    emoji: '🌉',
+    accentColor: '#65a30d',
+    routeId: 'route-grazing-bridge',
+    areaId: 'area-grazing-bridge',
+    focusLat: 50.2886,
+    focusLon: 42.1768,
+    morningStartMin: 6 * 60,
+    morningEndMin: 11 * 60 + 30,
+    eveningStartMin: 15 * 60 + 30,
+    eveningEndMin: 20 * 60 + 15,
+    summary: 'Собирает коров с южной и центральной части станицы и гонит вдоль южного участка Набережной на пойменные луга в сторону моста через Бузулук.',
+    slots: [
+      { time: '06:00', label: 'Утренний сбор дворов', detail: 'Вывод коров к переулкам Колхозному и Гулина' },
+      { time: '06:25', label: 'Прогон к мосту Бузулука', detail: 'Движение по южной Набережной к мосту на Поклоновский' },
+      { time: '06:45–11:30', label: 'Утренний выпас на пойме', detail: 'Сочные луга у моста, водопой на пологом берегу' },
+      { time: '15:30–19:30', label: 'Вечерний выпас', detail: 'Выход после полуденного зноя (летом — на полчаса позже)' },
+      { time: '19:45–20:15', label: 'Возвращение домой', detail: 'Встречайте коров у дворов, водителям — сбавить скорость у моста' },
+    ],
+    driverNote: 'С 06:15 до 06:50 и с 19:40 до 20:15 возможен выход стада на подъезд к мосту через Бузулук.',
+  },
+  {
+    id: 'herd-dam',
+    name: 'Гурт №2 · В сторону дамбы',
+    directionShort: 'Северный конец → Конец ул. Набережной (дамба)',
+    endOfVillage: 'Северо-запад станицы (ул. Набережная → дамба у Чиганака)',
+    emoji: '🏞️',
+    accentColor: '#ca8a04',
+    routeId: 'route-grazing-dam',
+    areaId: 'area-grazing-dam',
+    focusLat: 50.2968,
+    focusLon: 42.1755,
+    morningStartMin: 6 * 60 + 15,
+    morningEndMin: 12 * 60,
+    eveningStartMin: 16 * 60,
+    eveningEndMin: 20 * 60 + 40,
+    summary: 'Собирает стадо с северного конца станицы и идёт вдоль всей улицы Набережной до самого конца — на луга в сторону дамбы (плотины у Чиганака).',
+    slots: [
+      { time: '06:15', label: 'Сбор северного гурта', detail: 'От пер. Васильева и пер. Калинина выход на ул. Набережную' },
+      { time: '06:35', label: 'Прогон до конца Набережной', detail: 'Стадо идёт вдоль берега Бузулука к дамбе и Чиганаку' },
+      { time: '07:00–12:00', label: 'Утренний выпас за дамбой', detail: 'Чиганакские луга и северная пойма' },
+      { time: '16:00–20:00', label: 'Вечерний выпас', detail: 'Обратный ход к станице начинается ближе к закату' },
+      { time: '20:10–20:40', label: 'Возвращение по Набережной', detail: 'Коровы расходятся по дворам вдоль Набережной и Юбилейного пер.' },
+    ],
+    driverNote: 'С 06:25 до 07:05 и с 20:05 до 20:45 стадо проходит по всей ул. Набережной до дамбы.',
+  },
+];
+
+export function evaluateHerdLiveStatus(
+  herd: CattleHerdDef,
+  season: SeasonId,
+  nowDate = new Date(),
+): { readonly badge: string; readonly detail: string; readonly color: string } {
+  if (season === 'winter') {
+    return {
+      badge: '❄️ Зимнее стойло',
+      detail: 'Зимой выгул на лугах закрыт — сезон гуртов с апреля по октябрь',
+      color: '#64748b',
+    };
+  }
+  const mins = nowDate.getHours() * 60 + nowDate.getMinutes();
+  if (mins >= herd.morningStartMin && mins < herd.morningStartMin + 45) {
+    return { badge: '🔔 Утренний сбор / прогон', detail: 'Стадо собирается и идёт на пастбище', color: '#f59e0b' };
+  }
+  if (mins >= herd.morningStartMin + 45 && mins <= herd.morningEndMin) {
+    return { badge: '🟢 На утреннем выпасе', detail: 'Гурт пасётся на пойменных лугах', color: '#16a34a' };
+  }
+  if (mins >= herd.eveningStartMin && mins < herd.eveningEndMin - 35) {
+    return { badge: '🟢 На вечернем выпасе', detail: 'Стадо на лугах после дневного отдыха', color: '#16a34a' };
+  }
+  if (mins >= herd.eveningEndMin - 35 && mins <= herd.eveningEndMin) {
+    return { badge: '🏠 Возвращение в станицу', detail: 'Встречайте коров у дворов!', color: '#f59e0b' };
+  }
+  return { badge: '🌙 В дворах (перерыв)', detail: 'Следующий выгон по расписанию гурта', color: '#64748b' };
+}
+
+/** Volgograd Oblast / Alexeyevsky District hunting seasons calendar (Note 18). */
+export const HUNTING_SEASONS: readonly HuntingSeasonDef[] = [
+  {
+    id: 'hunt-spring-waterfowl',
+    title: 'Весенняя охота (водоплавающая и боровая)',
+    emoji: '🦆',
+    windowShort: 'Апр (10 дней)',
+    months: [4],
+    accentColor: '#0284c7',
+    gameList: ['Селезень с подсадной', 'Гусь на пролёте', 'Вальдшнеп на тяге'],
+    rulesNote: 'Строго из укрытия с подсадной или чучелами, по путёвке Алексеевского общества охотников.',
+  },
+  {
+    id: 'hunt-summer-steppe',
+    title: 'Летне-осенняя на степную и полевую дичь',
+    emoji: '🌾',
+    windowShort: 'Авг–Ноя',
+    months: [8, 9, 10, 11],
+    accentColor: '#d97706',
+    gameList: ['Перепел', 'Голубь-вяхирь', 'Серая куропатка', 'Фазан (по лицензии)'],
+    rulesNote: 'С подружейными собаками открытие раньше на 2 недели; соблюдайте границы воспроизводственных участков.',
+  },
+  {
+    id: 'hunt-autumn-duck',
+    title: 'Осенний пролёт водоплавающей на пойме',
+    emoji: '🌅',
+    windowShort: 'Сен–Ноя',
+    months: [9, 10, 11],
+    accentColor: '#92400e',
+    gameList: ['Кряква', 'Чирок', 'Лысуха', 'Пролётный гусь'],
+    rulesNote: 'Утренние и вечерние зорьки на старицах и пойменных озёрах за пределами жилой черты.',
+  },
+  {
+    id: 'hunt-winter-fur',
+    title: 'Осенне-зимняя на пушного зверя',
+    emoji: '🦊',
+    windowShort: 'Ноя–Фев',
+    months: [11, 12, 1, 2],
+    accentColor: '#475569',
+    gameList: ['Заяц-русак', 'Лисица', 'Енотовидная собака'],
+    rulesNote: 'По первому снегу в восточной степи и балках; обязателен жилет и трезвый контроль дистанции.',
+  },
+];
 
 export interface LocalElectricianContact {
   readonly id: string;
@@ -513,6 +840,188 @@ export const ALEX_HERB_SPOTS: readonly HerbSpotDef[] = [
   },
 ];
 
+/** Mushroomer foraging spots (Грибник) matching Herbalist's rich multi-photo & harvest window format (Note 38). */
+export const ALEX_MUSHROOM_SPOTS: readonly HerbSpotDef[] = [
+  {
+    id: 'mush-pine-boletus',
+    name: 'Южный сосновый бор · Маслята',
+    shortLabel: 'Маслята',
+    herb: 'Маслята (молодой сосняк и просеки)',
+    emoji: '🍄',
+    lat: 50.2818,
+    lon: 42.1828,
+    seasons: ['spring', 'summer', 'autumn'],
+    months: [5, 6, 7, 8, 9, 10],
+    windowShort: 'Май–Окт',
+    accentColor: '#15803d',
+    description: 'Песчаные просеки молодого хвойника у южного выезда — первые маслята выходят здесь уже через 48–72 часа после тёплого дождя.',
+    harvestWindow: 'Май – октябрь (через 2–3 дня после дождя)',
+    tips: 'Идите с 06:00 до 09:00, пока шляпки крепкие. Срезайте аккуратно ножом, не разрывая хвойную подстилку.',
+    parentArchetypeId: 'mushroomer',
+    gallery: [
+      { id: 'g-mush-1', url: 'places/forest-mushrooms.svg', caption: 'Утренний слой маслят на опушке южного бора', credit: 'Сергей · Грибник', season: 'autumn' },
+      { id: 'g-mush-2', url: 'places/herb-ivanchai.svg', caption: 'Солнечная просека на краю сосняка', credit: 'Станичный альбом', season: 'summer' },
+    ],
+  },
+  {
+    id: 'mush-pine-saffron',
+    name: 'Песчаные гряды · Рыжики и белые',
+    shortLabel: 'Рыжики',
+    herb: 'Рыжики сосновые и белые грибы',
+    emoji: '🟠',
+    lat: 50.2794,
+    lon: 42.1806,
+    seasons: ['summer', 'autumn'],
+    months: [8, 9, 10],
+    windowShort: 'Авг–Окт',
+    accentColor: '#ea580c',
+    description: 'Прохладные хвойные низины в глубине южного бора — главное место сбора сосновых рыжиков и крепких белых по осенним росам.',
+    harvestWindow: 'Конец августа – октябрь (прохладные ночи)',
+    tips: 'Рыжики прячутся под слоем опавшей хвои — ищите лёгкие бугорки у основания молодых сосен.',
+    parentArchetypeId: 'mushroomer',
+    gallery: [
+      { id: 'g-mush-3', url: 'places/forest-mushrooms.svg', caption: 'Хвойная подстилка — любимое место рыжиков', credit: 'Грибники станицы', season: 'autumn' },
+      { id: 'g-mush-4', url: 'places/nature-event.svg', caption: 'Дорога через южный бор в туманное утро', credit: 'Архив станичников', season: 'autumn' },
+    ],
+  },
+  {
+    id: 'mush-east-birch',
+    name: 'Восточный бор · Подберёзовики',
+    shortLabel: 'Подберёзовики',
+    herb: 'Подберёзовики и подосиновики',
+    emoji: '🌳',
+    lat: 50.2958,
+    lon: 42.2068,
+    seasons: ['summer', 'autumn'],
+    months: [6, 7, 8, 9, 10],
+    windowShort: 'Июн–Окт',
+    accentColor: '#166534',
+    description: 'Смешанные колки за озером Цаплино вдоль старой просёлочной дороги — стабильный сбор подберёзовиков после летних и осенних дождей.',
+    harvestWindow: 'Июнь – октябрь (влажная трава на опушках)',
+    tips: 'Проверяйте светлые берёзовые опушки вдоль старой дороги — там грибы чище и крупнее.',
+    parentArchetypeId: 'mushroomer',
+    gallery: [
+      { id: 'g-mush-5', url: 'places/nature-event.svg', caption: 'Смешанный восточный лес за Цаплино', credit: 'Анна · Станичница', season: 'autumn' },
+      { id: 'g-mush-6', url: 'places/forest-mushrooms.svg', caption: 'Берёзовые опушки после утренней росы', credit: 'Грибники станицы', season: 'summer' },
+    ],
+  },
+  {
+    id: 'mush-east-honey',
+    name: 'Старые вырубки за Цаплино · Опята',
+    shortLabel: 'Опята',
+    herb: 'Осенние опята на пнях и валежнике',
+    emoji: '🪵',
+    lat: 50.2986,
+    lon: 42.2104,
+    seasons: ['autumn'],
+    months: [9, 10, 11],
+    windowShort: 'Сен–Ноя',
+    accentColor: '#ca8a04',
+    description: 'Затенённые вырубки и старый валежник севернее восточного бора — осенние опята идут здесь дружными гроздьями до первых заморозков.',
+    harvestWindow: 'Сентябрь – начало ноября (после похолодания)',
+    tips: 'Берите корзину попросторнее и проверяйте наличие «юбочки»-колечка под шляпкой настоящего осеннего опёнка.',
+    parentArchetypeId: 'mushroomer',
+    gallery: [
+      { id: 'g-mush-7', url: 'places/forest-mushrooms.svg', caption: 'Осенние опята на старом валежнике', credit: 'Грибники станицы', season: 'autumn' },
+      { id: 'g-mush-8', url: 'places/nature-event.svg', caption: 'Тропа к северному краю восточного бора', credit: 'Станичный альбом', season: 'autumn' },
+    ],
+  },
+];
+
+/** Forester trail & stewardship points (Лесник) matching Herbalist's rich format (Note 38). */
+export const ALEX_FOREST_TRAIL_SPOTS: readonly HerbSpotDef[] = [
+  {
+    id: 'forest-ust-buzuluk-trail',
+    name: 'Сосновая тропа к Усть-Бузулуку',
+    shortLabel: 'Сосновая тропа',
+    herb: 'Прогулочная хвойная просека (4.6 км)',
+    emoji: '🌲',
+    lat: 50.2804,
+    lon: 42.1851,
+    seasons: ['spring', 'summer', 'autumn', 'winter'],
+    months: [4, 5, 6, 7, 8, 9, 10],
+    windowShort: 'Апр–Окт',
+    accentColor: '#166534',
+    description: 'Расчищенная лесная просека через южный сосновый бор — удобна для пеших прогулок, скандинавской ходьбы и выхода к полянам трав.',
+    harvestWindow: 'Апрель – октябрь (сухая хвойная грунтовка)',
+    tips: 'После сильного ветра лесник проверяет просеку на упавшие сучья — сообщайте о завалах в чат треда.',
+    parentArchetypeId: 'forester',
+    gallery: [
+      { id: 'g-for-1', url: 'places/forest-mushrooms.svg', caption: 'Главная просека южного соснового бора', credit: 'Лесник Пётр', season: 'summer' },
+      { id: 'g-for-2', url: 'places/herb-ivanchai.svg', caption: 'Выход тропы к солнечной опушке', credit: 'Станичный альбом', season: 'spring' },
+    ],
+  },
+  {
+    id: 'forest-fire-post',
+    name: 'Опушка бора · Пожарный контроль',
+    shortLabel: 'Пожарный пост',
+    herb: 'Режим тихого леса и контроль огня',
+    emoji: '🔥',
+    lat: 50.2836,
+    lon: 42.1844,
+    seasons: ['spring', 'summer', 'autumn'],
+    months: [5, 6, 7, 8, 9],
+    windowShort: 'Май–Сен',
+    accentColor: '#f59e0b',
+    description: 'Въездная точка в южный сосновый бор: в сухую жару и ветер действует строгий запрет на костры, мангалы и въезд машин на хвою.',
+    harvestWindow: 'Май – сентябрь (высокий класс пожарной опасности)',
+    tips: 'Берите термос вместо костра и уносите стеклянные бутылки — линза на солнце способна поджечь сухую хвою.',
+    parentArchetypeId: 'forester',
+    gallery: [
+      { id: 'g-for-3', url: 'places/nature-event.svg', caption: 'Южная опушка бора — контроль в сухой сезон', credit: 'Лесник Пётр', season: 'summer' },
+      { id: 'g-for-4', url: 'places/forest-mushrooms.svg', caption: 'Хвойная граница соснового массива', credit: 'Станица Алексеевская', season: 'summer' },
+    ],
+  },
+  {
+    id: 'forest-tsaplino-glade',
+    name: 'Лесная просека к оз. Цаплино',
+    shortLabel: 'Просека Цаплино',
+    herb: 'Тихая тропа между озером и восточным бором',
+    emoji: '🌿',
+    lat: 50.2916,
+    lon: 42.2015,
+    seasons: ['spring', 'summer', 'autumn'],
+    months: [4, 5, 6, 7, 8, 9, 10],
+    windowShort: 'Апр–Окт',
+    accentColor: '#15803d',
+    description: 'Живописный переход от берега Цаплино в сторону восточного смешанного леса — место гнездования птиц и сбора осенних плодов.',
+    harvestWindow: 'Апрель – октябрь (чистая проходимая тропа)',
+    tips: 'Весной в период гнездования держите собак на поводке и не сходите с основной тропы.',
+    parentArchetypeId: 'forester',
+    gallery: [
+      { id: 'g-for-5', url: 'places/nature-event.svg', caption: 'Лесная тропа к озеру Цаплино', credit: 'Станичный альбом', season: 'autumn' },
+      { id: 'g-for-6', url: 'places/herb-sage.svg', caption: 'Луговые опушки по дороге к бору', credit: 'Лесник Пётр', season: 'spring' },
+    ],
+  },
+  {
+    id: 'forest-winter-feeder',
+    name: 'Лесная кормушка и зимняя тропа',
+    shortLabel: 'Кормушка · Зима',
+    herb: 'Подкормка косуль, зайцев и лесных птиц',
+    emoji: '🦌',
+    lat: 50.2942,
+    lon: 42.2045,
+    seasons: ['autumn', 'winter', 'spring'],
+    months: [11, 12, 1, 2, 3],
+    windowShort: 'Ноя–Мар',
+    accentColor: '#0284c7',
+    description: 'Укромная поляна в восточном бору с кормушкой и солонцом — зимой сюда закладывают сено и зерно для диких животных.',
+    harvestWindow: 'Ноябрь – март (зимняя подкормка)',
+    tips: 'Если идёте на лыжах в мороз, можно оставить несолёные семечки или веник из сухого сена у кормушки.',
+    parentArchetypeId: 'forester',
+    gallery: [
+      { id: 'g-for-7', url: 'places/forest-mushrooms.svg', caption: 'Зимний бор и тропа к лесной кормушке', credit: 'Лесник Пётр', season: 'winter' },
+      { id: 'g-for-8', url: 'places/hunting-grounds.svg', caption: 'Тихие просеки в восточной части бора', credit: 'Станичный альбом', season: 'winter' },
+    ],
+  },
+];
+
+export const ALL_NATURE_FORAGING_SPOTS: readonly HerbSpotDef[] = [
+  ...ALEX_HERB_SPOTS,
+  ...ALEX_MUSHROOM_SPOTS,
+  ...ALEX_FOREST_TRAIL_SPOTS,
+];
+
 /** Runner jogging routes + Tech & Repair shopping/service walking loop. */
 export const ALEX_RUNNING_ROUTES: readonly RunningRouteDef[] = [
   {
@@ -594,6 +1103,44 @@ export const ALEX_RUNNING_ROUTES: readonly RunningRouteDef[] = [
       [42.18339, 50.29199],
     ],
   },
+  // 🐄 Выгул скота: 2 гурта с разных концов станицы (Note 28)
+  {
+    id: 'route-grazing-bridge',
+    layer: 'grazing',
+    name: 'Гурт №1 · Прогон к мосту Бузулука (южный конец)',
+    badgeText: '🐄 Гурт №1 → Мост',
+    distanceKm: 1.9,
+    surface: 'Южный конец → Набережная → пойма у моста',
+    accentColor: '#65a30d',
+    seasons: ['spring', 'summer', 'autumn'],
+    pts: [
+      [42.1838, 50.2856],
+      [42.1795, 50.2868],
+      [42.17803, 50.28851],
+      [42.17769, 50.28964],
+      [42.17587, 50.28956],
+      [42.1732, 50.2882],
+    ],
+  },
+  {
+    id: 'route-grazing-dam',
+    layer: 'grazing',
+    name: 'Гурт №2 · Прогон к дамбе (до конца ул. Набережной)',
+    badgeText: '🐄 Гурт №2 → Дамба',
+    distanceKm: 2.3,
+    surface: 'Север → вся ул. Набережная → дамба у Чиганака',
+    accentColor: '#ca8a04',
+    seasons: ['spring', 'summer', 'autumn'],
+    pts: [
+      [42.1806, 50.2932],
+      [42.1785, 50.29304],
+      [42.17799, 50.29436],
+      [42.17755, 50.29523],
+      [42.17668, 50.29687],
+      [42.17414, 50.29814],
+      [42.1718, 50.2994],
+    ],
+  },
 ];
 
 /** Influence areas for Mushroomer, Gardener, and Farmer. */
@@ -673,6 +1220,68 @@ export const ALEX_INFLUENCE_AREAS: readonly InfluenceAreaDef[] = [
     description: 'Степные сельхозугодья: весной — посевная, летом — уход и сенокос, осенью — уборка подсолнечника и зерновых.',
     seasons: ['spring', 'summer', 'autumn'],
   },
+  // 🦌 Охотничьи угодья за чертой станицы (Note 18)
+  {
+    id: 'area-hunting-steppe',
+    layer: 'hunting',
+    name: 'Восточные степные угодья',
+    subtitle: 'Заяц-русак, перепел и лисица · балки за Цаплино',
+    emoji: '🦌',
+    accentColor: '#92400e',
+    center: { lat: 50.2825, lon: 42.2145 },
+    ring: [
+      [42.2065, 50.2745], [42.2235, 50.275], [42.2245, 50.2905],
+      [42.207, 50.29], [42.2065, 50.2745],
+    ],
+    description: 'Степные балки и лесополосы восточнее станицы: осенняя охота по перу (перепел, куропатка) и зимняя тропа по зайцу-русаку и лисице.',
+    seasons: ['spring', 'summer', 'autumn', 'winter'],
+  },
+  {
+    id: 'area-hunting-floodplain',
+    layer: 'hunting',
+    name: 'Пойма и старицы к юго-востоку (Моховец)',
+    subtitle: 'Водоплавающая дичь на зорьках',
+    emoji: '🦆',
+    accentColor: '#78350f',
+    center: { lat: 50.2728, lon: 42.216 },
+    ring: [
+      [42.208, 50.268], [42.224, 50.2685], [42.2235, 50.277],
+      [42.2075, 50.2765], [42.208, 50.268],
+    ],
+    description: 'Пойменные старицы и камышовые разливы вдали от жилых кварталов — утренние и вечерние пролёты кряквы и чирка в сезон.',
+    seasons: ['spring', 'autumn'],
+  },
+  // 🐄 Пастбищные зоны двух гуртов (Note 28)
+  {
+    id: 'area-grazing-bridge',
+    layer: 'grazing',
+    name: 'Выпас Гурта №1 · Луга у моста',
+    subtitle: 'Пойма Бузулука у моста на Поклоновский',
+    emoji: '🐄',
+    accentColor: '#65a30d',
+    center: { lat: 50.2881, lon: 42.1732 },
+    ring: [
+      [42.1704, 50.2856], [42.1762, 50.2862], [42.1758, 50.2904],
+      [42.1702, 50.29], [42.1704, 50.2856],
+    ],
+    description: 'Пойменные луга за мостом и вдоль южного берега Бузулука — пастбище первого гурта (06:45–11:30 и 15:30–19:30).',
+    seasons: ['spring', 'summer', 'autumn'],
+  },
+  {
+    id: 'area-grazing-dam',
+    layer: 'grazing',
+    name: 'Выпас Гурта №2 · За дамбой (конец Набережной)',
+    subtitle: 'Чиганакские луга у плотины',
+    emoji: '🐄',
+    accentColor: '#ca8a04',
+    center: { lat: 50.2992, lon: 42.1722 },
+    ring: [
+      [42.1684, 50.2974], [42.1756, 50.2978], [42.1752, 50.3016],
+      [42.1682, 50.3012], [42.1684, 50.2974],
+    ],
+    description: 'Северные луга в сторону дамбы в конце улицы Набережной — пастбище второго гурта (07:00–12:00 и 16:00–20:00).',
+    seasons: ['spring', 'summer', 'autumn'],
+  },
 ];
 
 /** Temporary seasonal + recurring weekly event NPCs & objects (Friday Bazaar, Santa, Beaches, Fairs). */
@@ -733,6 +1342,66 @@ export const ALEX_SEASONAL_EVENTS: readonly SeasonalEventDef[] = [
     description: 'Залитый каток на стадионе и ледяная горка — работает при устойчивом минусе.',
     scheduleBadge: '❄️ Работает при t° ≤ −2°C',
     photoUrl: 'places/sport-stadium.svg',
+  },
+  {
+    id: 'event-winter-school-holidays',
+    season: 'winter',
+    kind: 'object',
+    title: 'Зимние школьные каникулы',
+    shortLabel: '🎒 Каникулы',
+    subtitle: 'Алексеевская СОШ · ул. Ленина, 44А',
+    emoji: '🎒',
+    accentColor: '#8b5cf6',
+    lat: 50.29286,
+    lon: 42.18319,
+    description: 'Рекомендованные Минпросвещения РФ зимние каникулы 2026/2027: с 31 декабря по 10 января (11 дней). Последний учебный день — 30 декабря, выход в школу — понедельник, 11 января. Доп. каникулы первоклассников: 15–21 февраля.',
+    scheduleBadge: '❄️ 31 дек – 10 янв · выход 11 янв',
+    photoUrl: 'places/nature-event.svg',
+  },
+  {
+    id: 'event-winter-ice-tsaplino',
+    season: 'winter',
+    kind: 'object',
+    title: 'Осторожно: тонкий лёд · Цаплино (у Дома охотников)',
+    shortLabel: '⚠️ Лёд · Цаплино',
+    subtitle: 'Озеро Цаплино · берег рядом с Домом охотников',
+    emoji: '⚠️',
+    accentColor: '#ef4444',
+    lat: 50.2881,
+    lon: 42.1932,
+    description: 'Предупреждение о тонком льде на озере Цаплино у берега рядом с Домом охотников и причалом. При оттепелях и в начале зимы лёд хрупкий — не отпускайте детей на берег и проверяйте толщину льда пешнёй.',
+    scheduleBadge: '🧊 Опасно: тонкий лёд · Цаплино',
+    photoUrl: 'places/fishing/buzuluk_summer.jpg',
+  },
+  {
+    id: 'event-winter-ice-chiganak',
+    season: 'winter',
+    kind: 'object',
+    title: 'Осторожно: тонкий лёд · Чиганак (у дома)',
+    shortLabel: '⚠️ Лёд · Чиганак',
+    subtitle: 'Озеро Чиганак · выход к воде рядом с домом',
+    emoji: '⚠️',
+    accentColor: '#ef4444',
+    lat: 50.2981,
+    lon: 42.1742,
+    description: 'Предупреждение о тонком льде на озере и затоне Чиганак прямо у жилых домов. Из-за родников и мягкого дна кромка льда у берега часто подмывается — избегайте выхода на лёд без устойчивого мороза.',
+    scheduleBadge: '🧊 Опасно: тонкий лёд · Чиганак',
+    photoUrl: 'places/fishing/chiganak.jpg',
+  },
+  {
+    id: 'event-winter-ice-buzuluk',
+    season: 'winter',
+    kind: 'object',
+    title: 'Осторожно: тонкий лёд · река Бузулук',
+    shortLabel: '⚠️ Лёд · Бузулук',
+    subtitle: 'Русло реки Бузулук · у моста и Остролучки',
+    emoji: '⚠️',
+    accentColor: '#dc2626',
+    lat: 50.2903,
+    lon: 42.1757,
+    description: 'На течении реки Бузулук лёд всегда неоднородный и опасный, особенно у моста на Поклоновский и на излучинах Остролучки. Выход на русло категорически не рекомендуется!',
+    scheduleBadge: '🧊 Опасно: течение и промоины',
+    photoUrl: 'places/fishing/ostroluchka_1.jpg',
   },
   {
     id: 'event-summer-beach-1',
@@ -841,6 +1510,14 @@ export function getEventsForSeason(season: SeasonId): readonly SeasonalEventDef[
 export function getHerbsForSeason(_season: SeasonId): readonly HerbSpotDef[] {
   // Show all herb spots so residents can always see which windows are open now vs opening soon
   return ALEX_HERB_SPOTS;
+}
+
+export function getMushroomSpotsForSeason(_season: SeasonId): readonly HerbSpotDef[] {
+  return ALEX_MUSHROOM_SPOTS;
+}
+
+export function getForestSpotsForSeason(_season: SeasonId): readonly HerbSpotDef[] {
+  return ALEX_FOREST_TRAIL_SPOTS;
 }
 
 export function getRoutesForActiveLayers(

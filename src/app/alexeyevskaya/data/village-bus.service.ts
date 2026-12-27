@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { AdminModeService } from './admin-mode.service';
 import { ALEX_HERB_SPOTS, ALEX_SEASONAL_EVENTS, evaluateHarvestWindow } from './archetypes-layers';
 import { ApiBusMessageRow, CityApiService } from './city-api.service';
 import { SeasonId } from './village-seasons';
@@ -22,6 +23,25 @@ export interface VillageBusItem {
   readonly archetypeId?: string | null;
   readonly eventId?: string | null;
   readonly dateLabel?: string | null;
+  readonly moderationStatus?: 'published' | 'pending';
+  readonly isLocalCustom?: boolean;
+}
+
+const BUS_PENDING_STORAGE_KEY = 'alex_city_bus_pending_v1';
+
+/** Removed legacy/deprecated DB messages that should no longer clutter the curated Signal Bus. */
+const RETIRED_BUS_IDS = new Set(['bus-bank-atm', 'bus-admin-holidays', 'bus-post-ozon-hours']);
+
+function loadCustomBusMessages(): readonly VillageBusItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(BUS_PENDING_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as VillageBusItem[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 const OFFLINE_ORG_FALLBACK: readonly VillageBusItem[] = [
@@ -38,45 +58,6 @@ const OFFLINE_ORG_FALLBACK: readonly VillageBusItem[] = [
     placeId: 'b263385757',
     eventId: 'event-winter-santa',
     dateLabel: '31 дек · 22:00',
-  },
-  {
-    id: 'bus-admin-holidays',
-    kind: 'MESSAGE',
-    isPinned: true,
-    title: 'График работы учреждений в новогодние праздники',
-    body: 'С 1 по 8 января работают дежурные службы; обычный приём граждан и ЗАГС с 9 января.',
-    icon: '🏛️',
-    accentColor: '#4b6c94',
-    source: 'ORGANIZATION',
-    sourceLabel: 'Администрация района',
-    placeId: 'b263385762',
-    dateLabel: '1–8 янв',
-  },
-  {
-    id: 'bus-bank-atm',
-    kind: 'ALERT',
-    isPinned: true,
-    title: 'Банкомат на профилактике с 14:00 до 16:00',
-    body: 'Плановое обслуживание терминала на Советском пер., 35. Оплата картой в магазинах работает штатно.',
-    icon: '🏦',
-    accentColor: '#f59e0b',
-    source: 'ORGANIZATION',
-    sourceLabel: 'Банк «Пойдём»',
-    placeId: 'shop-hoztovary',
-    dateLabel: 'Сегодня · 14:00–16:00',
-  },
-  {
-    id: 'bus-post-ozon-hours',
-    kind: 'MESSAGE',
-    isPinned: false,
-    title: 'Изменение режима выдачи заказов Ozon и почты',
-    body: '31 декабря отделение до 17:00, 1–2 января — выходной, с 3 января обычный график.',
-    icon: '📦',
-    accentColor: '#2563eb',
-    source: 'ORGANIZATION',
-    sourceLabel: 'Почта России · Ozon',
-    placeId: 'shop-post-ozon',
-    dateLabel: '31 дек · до 17:00',
   },
 ];
 
@@ -99,37 +80,80 @@ function mapApiRow(r: ApiBusMessageRow): VillageBusItem {
 }
 
 /**
- * Unified Village Signal Bus: merges live weather alerts (thin ice, frost, heat, storms),
- * archetype signals (mushroomer after rain, gardener frost tip), organization announcements
- * attached to real buildings from PostgreSQL, and upcoming seasonal windows/events.
+ * Unified Village Signal Bus: curated seasonal notices (thin ice across Tsaplino/Buzuluk/Chiganak,
+ * winter rink, weekly Friday bazaar, New Year's night, winter school holidays), live weather/weekday
+ * reactions, and Admin-managed announcements.
  */
 @Injectable({ providedIn: 'root' })
 export class VillageBusService {
   private readonly api = inject(CityApiService);
-  private readonly localPosted = signal<readonly VillageBusItem[]>([]);
+  private readonly admin = inject(AdminModeService);
+  private readonly localPosted = signal<readonly VillageBusItem[]>(loadCustomBusMessages());
 
-  buildFeed(season: SeasonId, weather: VillageWeatherSnapshot): readonly VillageBusItem[] {
+  buildFeed(
+    season: SeasonId,
+    weather: VillageWeatherSnapshot,
+    nowDate: Date = new Date(),
+  ): readonly VillageBusItem[] {
     const items: VillageBusItem[] = [];
     const cond = weather.condition;
     const isWet = cond === 'rain' || cond === 'drizzle' || cond === 'storm';
     const rainedRecently = weather.past3DaysPrecipMm >= 1.5 || isWet;
     const temp = weather.temperatureC;
+    const hiddenSet = new Set(this.admin.hiddenBusIds());
 
-    // 1. Auto-generated live weather alerts & warnings (pinned high-priority)
-    if (season === 'winter' && temp >= -5 && temp <= 2.5) {
+    // 1. Winter thin-ice warning — expanded with full list of affected water bodies (Tsaplino, Buzuluk, Chiganak)
+    if (season === 'winter') {
+      const thawRisk = temp >= -5 && temp <= 3.5;
       items.push({
         id: 'live-thin-ice',
         kind: 'ALERT',
         isPinned: true,
-        title: 'Осторожно: тонкий лёд на Бузулуке и Цаплино',
-        body: `При ${temp > 0 ? '+' : ''}${temp}°C лёд на реке и у берегов озера коварный — предупредите детей и не выходите на течение!`,
+        title: 'Осторожно: тонкий лёд — Цаплино, Бузулук и Чиганак',
+        body:
+          `Затронутые водоёмы: озеро Цаплино (у Дома охотников), река Бузулук (течение у моста и Остролучки), озеро и затон Чиганак (у берега рядом с домом). ` +
+          (thawRisk
+            ? `При ${temp > 0 ? '+' : ''}${temp}°C лёд особенно коварный — предупредите детей и не выходите на течение!`
+            : `Даже при ${temp}°C на течении Бузулука и у родников Чиганака возможны промоины.`),
         icon: '🧊',
         accentColor: '#ef4444',
         source: 'WEATHER',
-        sourceLabel: 'Погода · Безопасность',
+        sourceLabel: 'Безопасность · 3 водоёма',
         placeId: 'lake-tsaplino',
+        eventId: 'event-winter-ice-tsaplino',
         archetypeId: 'fisher',
-        dateLabel: 'Сейчас',
+        dateLabel: thawRisk ? 'Опасно сейчас' : 'Зимний контроль',
+      });
+
+      // Winter school holidays (official RF Ministry of Education 2026/2027 dates)
+      items.push({
+        id: 'bus-winter-school-holidays',
+        kind: 'EVENT',
+        isPinned: true,
+        title: 'Зимние школьные каникулы: 31 дек – 10 янв',
+        body: 'По графику Минпросвещения РФ: 11 дней отдыха (последний учебный день — 30 декабря, выход в Алексеевскую СОШ — 11 января). Доп. каникулы первоклассников: 15–21 февраля.',
+        icon: '🎒',
+        accentColor: '#8b5cf6',
+        source: 'ORGANIZATION',
+        sourceLabel: 'Алексеевская СОШ · Каникулы',
+        placeId: 'b263386937',
+        eventId: 'event-winter-school-holidays',
+        dateLabel: '31 дек – 10 янв',
+      });
+
+      // Winter ice rink
+      items.push({
+        id: 'ev-bus-event-winter-rink',
+        kind: 'EVENT',
+        isPinned: false,
+        title: 'Зимний каток и снежная горка у стадиона',
+        body: 'Залитый каток на Коммунальной ул. и ледяная горка — работает при устойчивом минусе (t° ≤ −2°C).',
+        icon: '⛸️',
+        accentColor: '#38bdf8',
+        source: 'SCHEDULE',
+        sourceLabel: 'Стадион · Коммунальная ул.',
+        eventId: 'event-winter-rink',
+        dateLabel: temp <= -2 ? '🟢 Открыт сегодня' : '❄️ При t° ≤ −2°C',
       });
     }
 
@@ -206,21 +230,34 @@ export class VillageBusService {
       });
     }
 
-    // 3. Organization announcements & community greetings from PostgreSQL (or offline fallback)
+    // 3. Curated organization announcements & Admin-posted entries
     const upperSeason = season.toUpperCase();
+    const customEntries = this.localPosted();
     const persisted: VillageBusItem[] = this.api.connected()
-      ? this.api
-          .busMessages()
-          .filter((r) => !r.seasons?.length || r.seasons.includes(upperSeason))
-          .map(mapApiRow)
-      : [...this.localPosted(), ...OFFLINE_ORG_FALLBACK];
+      ? [
+          ...customEntries,
+          ...this.api
+            .busMessages()
+            .filter(
+              (r) =>
+                !RETIRED_BUS_IDS.has(r.id) &&
+                (!r.seasons?.length || r.seasons.includes(upperSeason)),
+            )
+            .map(mapApiRow),
+        ]
+      : [
+          ...customEntries,
+          ...(season === 'winter' ? OFFLINE_ORG_FALLBACK : []),
+        ];
 
     for (const m of persisted) {
       items.push(m);
     }
 
-    // 3b. Recurring weekly event: Friday local bazaar next to Детский сад «Сказка»
-    const isFriday = new Date().getDay() === 5;
+    // 3b. Recurring weekly event: Friday local bazaar next to Детский сад «Сказка» (reacts to virtual weekday!)
+    const isFriday = nowDate.getDay() === 5;
+    const mins = nowDate.getHours() * 60 + nowDate.getMinutes();
+    const bazaarOpenNow = isFriday && mins >= 7 * 60 && mins < 13 * 60;
     items.push({
       id: 'bus-weekly-friday-bazaar',
       kind: 'EVENT',
@@ -230,55 +267,62 @@ export class VillageBusService {
       icon: '🧺',
       accentColor: '#f59e0b',
       source: 'SCHEDULE',
-      sourceLabel: 'Повторяющееся событие · Пт',
+      sourceLabel: isFriday ? 'Сегодня пятница · Базар' : 'Повторяющееся событие · Пт',
       placeId: 'shop-friday-bazaar',
       eventId: 'event-weekly-friday-bazaar',
-      dateLabel: isFriday ? 'Сегодня · 07:00–13:00' : 'Каждую пятницу',
+      dateLabel: bazaarOpenNow
+        ? '🟢 Идёт сейчас (до 13:00)'
+        : isFriday
+          ? 'Сегодня · 07:00–13:00'
+          : 'Каждую пятницу',
     });
 
-    // 4. Upcoming seasonal herb windows & seasonal events
-    const openHerbs = ALEX_HERB_SPOTS.filter((h) => evaluateHarvestWindow(h.months, season).isOpenNow);
-    for (const h of openHerbs.slice(0, 2)) {
-      items.push({
-        id: `win-bus-${h.id}`,
-        kind: 'EVENT',
-        isPinned: false,
-        title: `Открыто окно сбора: ${h.shortLabel}`,
-        body: `${h.harvestWindow}. ${h.tips}`,
-        icon: h.emoji,
-        accentColor: h.accentColor,
-        source: 'SCHEDULE',
-        sourceLabel: 'Травник · Окно сбора',
-        placeId: h.id,
-        archetypeId: 'herbalist',
-        dateLabel: h.windowShort,
-      });
+    // 4. Non-winter seasonal herb windows & seasonal events
+    if (season !== 'winter') {
+      const openHerbs = ALEX_HERB_SPOTS.filter((h) => evaluateHarvestWindow(h.months, season).isOpenNow);
+      for (const h of openHerbs.slice(0, 2)) {
+        items.push({
+          id: `win-bus-${h.id}`,
+          kind: 'EVENT',
+          isPinned: false,
+          title: `Открыто окно сбора: ${h.shortLabel}`,
+          body: `${h.harvestWindow}. ${h.tips}`,
+          icon: h.emoji,
+          accentColor: h.accentColor,
+          source: 'SCHEDULE',
+          sourceLabel: 'Травник · Окно сбора',
+          placeId: h.id,
+          archetypeId: 'herbalist',
+          dateLabel: h.windowShort,
+        });
+      }
+
+      const seasonEvs = ALEX_SEASONAL_EVENTS.filter((e) => e.season === season);
+      for (const ev of seasonEvs.slice(0, 2)) {
+        items.push({
+          id: `ev-bus-${ev.id}`,
+          kind: 'EVENT',
+          isPinned: false,
+          title: ev.title,
+          body: ev.description,
+          icon: ev.emoji,
+          accentColor: ev.accentColor,
+          source: 'SCHEDULE',
+          sourceLabel: ev.subtitle,
+          eventId: ev.id,
+          dateLabel: ev.scheduleBadge,
+        });
+      }
     }
 
-    const seasonEvs = ALEX_SEASONAL_EVENTS.filter((e) => e.season === season && e.id !== 'event-winter-tree');
-    for (const ev of seasonEvs.slice(0, 2)) {
-      if (ev.id === 'event-winter-santa' && items.some((x) => x.eventId === 'event-winter-santa')) continue;
-      items.push({
-        id: `ev-bus-${ev.id}`,
-        kind: 'EVENT',
-        isPinned: ev.id === 'event-winter-santa',
-        title: ev.title,
-        body: ev.description,
-        icon: ev.emoji,
-        accentColor: ev.accentColor,
-        source: 'SCHEDULE',
-        sourceLabel: ev.subtitle,
-        eventId: ev.id,
-        dateLabel: ev.scheduleBadge,
+    // Filter out admin-hidden items and sort: pinned alerts first, then other pinned, then remaining
+    return items
+      .filter((it) => !hiddenSet.has(it.id))
+      .sort((a, b) => {
+        const pa = (a.isPinned ? 4 : 0) + (a.kind === 'ALERT' ? 2 : 0);
+        const pb = (b.isPinned ? 4 : 0) + (b.kind === 'ALERT' ? 2 : 0);
+        return pb - pa;
       });
-    }
-
-    // Sort: pinned alerts first, then other pinned, then remaining
-    return items.sort((a, b) => {
-      const pa = (a.isPinned ? 4 : 0) + (a.kind === 'ALERT' ? 2 : 0);
-      const pb = (b.isPinned ? 4 : 0) + (b.kind === 'ALERT' ? 2 : 0);
-      return pb - pa;
-    });
   }
 
   filterItems(items: readonly VillageBusItem[], tab: BusFilterTab): readonly VillageBusItem[] {
@@ -318,24 +362,55 @@ export class VillageBusService {
     archetypeId?: string | null;
     dateLabel?: string;
   }): Promise<void> {
-    if (this.api.connected()) {
-      await this.api.postBusMessage(input);
-      return;
-    }
+    if (!this.admin.isAdmin()) return;
     const local: VillageBusItem = {
-      id: `local-bus-${Date.now()}`,
+      id: `admin-bus-${Date.now()}`,
       kind: input.kind,
       isPinned: Boolean(input.isPinned),
       title: input.title,
       body: input.body,
-      icon: input.icon ?? '💬',
+      icon: input.icon ?? '📢',
       accentColor: input.accentColor ?? '#0ea5e9',
-      source: input.source ?? 'COMMUNITY',
+      source: input.source ?? 'ORGANIZATION',
       sourceLabel: input.sourceLabel,
       placeId: input.placeId ?? null,
       archetypeId: input.archetypeId ?? null,
       dateLabel: input.dateLabel ?? 'Только что',
+      moderationStatus: 'published',
+      isLocalCustom: true,
     };
-    this.localPosted.update((prev) => [local, ...prev]);
+    this.localPosted.update((prev) => {
+      const next = [local, ...prev].slice(0, 30);
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(BUS_PENDING_STORAGE_KEY, JSON.stringify(next));
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+    if (this.api.connected()) {
+      await this.api.postBusMessage({ ...input, source: input.source ?? 'ORGANIZATION' });
+    }
+  }
+
+  removeMessage(item: VillageBusItem): void {
+    if (!this.admin.isAdmin()) return;
+    if (item.isLocalCustom) {
+      this.localPosted.update((prev) => {
+        const next = prev.filter((x) => x.id !== item.id);
+        try {
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem(BUS_PENDING_STORAGE_KEY, JSON.stringify(next));
+          }
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
+    } else {
+      this.admin.hideBusItem(item.id);
+    }
   }
 }
