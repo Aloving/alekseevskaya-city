@@ -133,7 +133,7 @@ export class GlobeVillageViewComponent {
   readonly railOpen = signal(true);
   readonly focusDetached = signal(false);
   readonly weatherOpen = signal(false);
-  readonly buildingMode = signal<BuildingDisplayMode>('hero-only');
+  readonly buildingMode = signal<BuildingDisplayMode>('auto-lod');
   readonly detailCardVisible = signal(true);
   private detailRevealTimer: ReturnType<typeof setTimeout> | null = null;
   readonly railTab = signal<'collections' | 'places'>('collections');

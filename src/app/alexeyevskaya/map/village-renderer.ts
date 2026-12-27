@@ -725,11 +725,9 @@ export class GlobeVillageRenderer {
     if (!extrudeResidential) {
       ctx.save();
       ctx.beginPath();
-      const flatMinArea = state.buildingMode === 'hero-only' ? 90 : proj.zoom < 1.0 ? 85 : 0;
       for (let i = 0; i < SORTED_BUILDINGS.length; i++) {
         const { b } = SORTED_BUILDINGS[i];
         if (isHeroBuilding(b) || state.activeBuildingId === b.id || state.hoveredBuildingId === b.id) continue;
-        if (flatMinArea > 0 && b.area < flatMinArea) continue;
         const center = projectVillageLonLat(proj, b.cx, b.cy);
         if (center.x < -pad || center.x > state.width + pad || center.y < -pad || center.y > state.height + pad) {
           continue;
@@ -744,14 +742,23 @@ export class GlobeVillageRenderer {
       }
       ctx.fillStyle = pal.isDark
         ? state.buildingMode === 'hero-only'
-          ? 'rgba(110, 130, 155, 0.22)'
-          : 'rgba(115, 136, 162, 0.36)'
+          ? 'rgba(122, 146, 176, 0.44)'
+          : 'rgba(130, 155, 188, 0.62)'
         : snowy
-          ? 'rgba(186, 210, 232, 0.45)'
+          ? state.buildingMode === 'hero-only'
+            ? 'rgba(176, 198, 220, 0.52)'
+            : 'rgba(172, 196, 222, 0.68)'
           : state.buildingMode === 'hero-only'
-            ? 'rgba(184, 162, 134, 0.2)'
-            : 'rgba(184, 162, 134, 0.36)';
+            ? 'rgba(202, 172, 138, 0.48)'
+            : 'rgba(204, 170, 134, 0.68)';
       ctx.fill();
+      ctx.strokeStyle = pal.isDark
+        ? 'rgba(168, 192, 220, 0.34)'
+        : snowy
+          ? 'rgba(126, 152, 182, 0.48)'
+          : 'rgba(154, 120, 88, 0.48)';
+      ctx.lineWidth = proj.zoom >= 1.2 ? 0.85 : 0.6;
+      ctx.stroke();
       ctx.restore();
     }
 

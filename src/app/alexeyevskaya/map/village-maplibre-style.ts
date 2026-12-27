@@ -30,6 +30,13 @@ const STYLE_URLS: Record<'liberty' | 'positron', string> = {
 };
 
 const styleCache = new Map<string, StyleSpecification>();
+const tunedStyleCache = new Map<string, StyleSpecification>();
+const heroBuildingsCache = new Map<string, GeoJSONSourceSpecification['data']>();
+const residentialBuildingsCache = new Map<string, GeoJSONSourceSpecification['data']>();
+let cachedOutlineGeoJson: GeoJSONSourceSpecification['data'] | null = null;
+let cachedTsaplinoIceGeoJson: GeoJSONSourceSpecification['data'] | null = null;
+let cachedZonesGeoJson: GeoJSONSourceSpecification['data'] | null = null;
+let cachedCollectionVeilGeoJson: GeoJSONSourceSpecification['data'] | null = null;
 
 function pickStyleKey(themeId: GlobusThemeId): 'liberty' | 'positron' {
   return themeId === 'night' || themeId === 'realistic' ? 'positron' : 'liberty';
@@ -79,6 +86,12 @@ export async function loadMaplibreBasemap(
   style: StyleSpecification;
   offlineFallback: boolean;
 }> {
+  const tunedKey = `${themeId}:${season}`;
+  const cachedTuned = tunedStyleCache.get(tunedKey);
+  if (cachedTuned) {
+    return { style: structuredClone(cachedTuned), offlineFallback: false };
+  }
+
   const key = pickStyleKey(themeId);
   let base = styleCache.get(key);
   let offlineFallback = false;
@@ -96,6 +109,7 @@ export async function loadMaplibreBasemap(
   const cloned = structuredClone(base);
   if (!offlineFallback) {
     tuneSeasonalCartoStyle(cloned, themeId, season);
+    tunedStyleCache.set(tunedKey, structuredClone(cloned));
   }
   return { style: cloned, offlineFallback };
 }
@@ -189,8 +203,8 @@ const RESIDENTIAL_BUILDINGS: readonly VillageRealBuilding[] = ALEX_REAL_BUILDING
   (b) => b.id !== SCHOOL_BUILDING_ID && !isHeroBuilding(b),
 );
 
-const COTTAGE_CALM_DAY = ['#dfd1be', '#d8c7b2', '#e3d6c4', '#d3c1aa'] as const;
-const COTTAGE_CALM_WINTER_DAY = ['#d5e4f2', '#ccdded', '#dde8f5', '#c6d8ea'] as const;
+const COTTAGE_CALM_DAY = ['#d8c1a6', '#cfb597', '#dfcab0', '#c7ab8c'] as const;
+const COTTAGE_CALM_WINTER_DAY = ['#b8d1ea', '#aec9e5', '#c4daf0', '#a4c2e0'] as const;
 const COTTAGE_CALM_DARK = ['#4b5c70', '#536478', '#445366', '#596a7e'] as const;
 
 function closeRing(ring: readonly (readonly [number, number])[]): number[][] {
@@ -206,15 +220,20 @@ export function buildHeroBuildings3dGeoJson(
   isDark: boolean,
   onlyIds?: ReadonlySet<string> | null,
 ): GeoJSONSourceSpecification['data'] {
+  if (!onlyIds) {
+    const cacheKey = `${season}:${isDark ? 1 : 0}`;
+    const cached = heroBuildingsCache.get(cacheKey);
+    if (cached) return cached;
+  }
   const list = onlyIds
     ? ALEX_REAL_BUILDINGS.filter((b) => onlyIds.has(b.id))
     : HERO_BUILDINGS;
-  return {
+  const fc: GeoJSONSourceSpecification['data'] = {
     type: 'FeatureCollection',
     features: list.map((b) => {
       const color =
         season === 'winter'
-          ? (isDark ? ROLE_COLORS_DARK[b.role] : '#c9ddf0')
+          ? (isDark ? ROLE_COLORS_DARK[b.role] : '#9cc2e6')
           : (isDark ? ROLE_COLORS_DARK[b.role] : ROLE_COLORS_DAY[b.role]);
       return {
         type: 'Feature',
@@ -232,11 +251,16 @@ export function buildHeroBuildings3dGeoJson(
       };
     }),
   };
+  if (!onlyIds) {
+    heroBuildingsCache.set(`${season}:${isDark ? 1 : 0}`, fc);
+  }
+  return fc;
 }
 
 /** Full-area scrim polygon for washing the basemap in a calm white/night veil when a collection is active (Note 27). */
 export function buildCollectionVeilGeoJson(): GeoJSONSourceSpecification['data'] {
-  return {
+  if (cachedCollectionVeilGeoJson) return cachedCollectionVeilGeoJson;
+  cachedCollectionVeilGeoJson = {
     type: 'FeatureCollection',
     features: [
       {
@@ -257,6 +281,7 @@ export function buildCollectionVeilGeoJson(): GeoJSONSourceSpecification['data']
       },
     ],
   };
+  return cachedCollectionVeilGeoJson;
 }
 
 export const EMPTY_GEOJSON: GeoJSONSourceSpecification['data'] = {
@@ -265,12 +290,15 @@ export const EMPTY_GEOJSON: GeoJSONSourceSpecification['data'] = {
 };
 
 export function buildResidentialBuildingsGeoJson(season: SeasonId, isDark: boolean): GeoJSONSourceSpecification['data'] {
+  const cacheKey = `${season}:${isDark ? 1 : 0}`;
+  const cached = residentialBuildingsCache.get(cacheKey);
+  if (cached) return cached;
   const palette = isDark
     ? COTTAGE_CALM_DARK
     : season === 'winter'
       ? COTTAGE_CALM_WINTER_DAY
       : COTTAGE_CALM_DAY;
-  return {
+  const fc: GeoJSONSourceSpecification['data'] = {
     type: 'FeatureCollection',
     features: RESIDENTIAL_BUILDINGS.map((b, idx) => ({
       type: 'Feature',
@@ -285,10 +313,13 @@ export function buildResidentialBuildingsGeoJson(season: SeasonId, isDark: boole
       },
     })),
   };
+  residentialBuildingsCache.set(cacheKey, fc);
+  return fc;
 }
 
 export function buildOutlineGeoJson(): GeoJSONSourceSpecification['data'] {
-  return {
+  if (cachedOutlineGeoJson) return cachedOutlineGeoJson;
+  cachedOutlineGeoJson = {
     type: 'FeatureCollection',
     features: [
       {
@@ -301,10 +332,12 @@ export function buildOutlineGeoJson(): GeoJSONSourceSpecification['data'] {
       },
     ],
   };
+  return cachedOutlineGeoJson;
 }
 
 export function buildTsaplinoIceGeoJson(): GeoJSONSourceSpecification['data'] {
-  return {
+  if (cachedTsaplinoIceGeoJson) return cachedTsaplinoIceGeoJson;
+  cachedTsaplinoIceGeoJson = {
     type: 'FeatureCollection',
     features: [
       {
@@ -317,10 +350,12 @@ export function buildTsaplinoIceGeoJson(): GeoJSONSourceSpecification['data'] {
       },
     ],
   };
+  return cachedTsaplinoIceGeoJson;
 }
 
 export function buildZonesGeoJson(): GeoJSONSourceSpecification['data'] {
-  return {
+  if (cachedZonesGeoJson) return cachedZonesGeoJson;
+  cachedZonesGeoJson = {
     type: 'FeatureCollection',
     features: ALEX_ZONES.map((z) => ({
       type: 'Feature',
@@ -331,6 +366,7 @@ export function buildZonesGeoJson(): GeoJSONSourceSpecification['data'] {
       },
     })),
   };
+  return cachedZonesGeoJson;
 }
 
 export function buildInfluenceAreasGeoJson(
@@ -466,9 +502,10 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
     'alex-focused-buildings-src': { type: 'geojson', data: EMPTY_GEOJSON },
     'alex-residential-src': {
       type: 'geojson',
-      // Lazy-load 3,180 residential polygons ONLY when user switches to 2D->3D or All 3D
-      data: mode === 'hero-only' ? EMPTY_GEOJSON : buildResidentialBuildingsGeoJson(opts.season, opts.isDark),
-      tolerance: 0.6,
+      // Always populate all 3,180+ real OSM + Microsoft 2026 residential footprints so houses never disappear!
+      // (Rendered as lightweight flat 2D fills in hero-only & far auto-lod, and 3D extrusions on close zoom / all-3d.)
+      data: buildResidentialBuildingsGeoJson(opts.season, opts.isDark),
+      tolerance: 0.35,
       buffer: 32,
     },
     'alex-school-courtyard-src': { type: 'geojson', data: buildSchoolCourtyardGeoJson() },
@@ -536,7 +573,7 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
       id: 'alex-residential-2d',
       type: 'fill',
       source: 'alex-residential-src',
-      minzoom: 13.6,
+      minzoom: 12.0,
       layout: {
         visibility: mode === 'all-3d' ? 'none' : 'visible',
       },
@@ -547,17 +584,18 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
           '#f59e0b',
           ['get', 'color'],
         ],
+        'fill-outline-color': opts.isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(71, 85, 105, 0.32)',
         'fill-opacity':
           mode === 'hero-only'
-            ? ['interpolate', ['linear'], ['zoom'], 14.2, 0, 15.2, opts.isDark ? 0.2 : 0.17]
-            : ['interpolate', ['linear'], ['zoom'], 13.6, 0.14, 14.6, opts.isDark ? 0.36 : 0.32, 15.4, 0.2, 15.8, 0],
+            ? ['interpolate', ['linear'], ['zoom'], 12.0, 0.45, 13.8, opts.isDark ? 0.62 : 0.68]
+            : ['interpolate', ['linear'], ['zoom'], 12.0, 0.48, 14.0, opts.isDark ? 0.68 : 0.74, 15.2, 0.45, 15.7, 0],
       },
     },
     {
       id: 'alex-residential-3d',
       type: 'fill-extrusion',
       source: 'alex-residential-src',
-      minzoom: mode === 'all-3d' ? 12.2 : 15.3,
+      minzoom: mode === 'all-3d' ? 12.0 : 15.1,
       layout: {
         visibility: mode === 'hero-only' ? 'none' : 'visible',
       },
@@ -571,10 +609,10 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
         'fill-extrusion-height':
           mode === 'all-3d'
             ? ['get', 'height']
-            : ['interpolate', ['linear'], ['zoom'], 15.3, 0, 16.1, ['get', 'height']],
+            : ['interpolate', ['linear'], ['zoom'], 15.1, 0, 15.9, ['get', 'height']],
         'fill-extrusion-base': 0,
         'fill-extrusion-vertical-gradient': true,
-        'fill-extrusion-opacity': opts.isDark ? 0.78 : 0.84,
+        'fill-extrusion-opacity': opts.isDark ? 0.8 : 0.86,
       },
     },
     {

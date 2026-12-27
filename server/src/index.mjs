@@ -5,6 +5,13 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { ensureSchema, getTableCounts, pool } from './db.mjs';
+import {
+  CORS_HEADERS,
+  EncodedResponseCache,
+  buildEncodedJsonPayload,
+  resolveSafeStaticPath,
+  sendEncodedJson,
+} from './http-utils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -32,27 +39,32 @@ const MIME_TYPES = {
 
 const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
 const staticCache = new Map();
+const bootstrapCache = new EncodedResponseCache(30_000);
 
 function serveStaticFile(req, res, pathname) {
   if (!HAS_STATIC_DIST) return false;
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
 
-  const decoded = decodeURIComponent(pathname);
-  const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
-  let target = path.resolve(STATIC_DIR, rel);
-  if (!target.startsWith(path.resolve(STATIC_DIR))) {
+  const resolved = resolveSafeStaticPath(STATIC_DIR, pathname);
+  if (!resolved) {
     res.writeHead(403);
     res.end('Forbidden');
     return true;
   }
-  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
-    // SPA fallback for client routes without file extensions
-    if (path.extname(rel)) {
-      res.writeHead(404);
-      res.end('Not found');
-      return true;
+  let { target, rel } = resolved;
+
+  let entry = staticCache.get(target);
+  if (!entry) {
+    if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+      // SPA fallback for client routes without file extensions
+      if (path.extname(rel)) {
+        res.writeHead(404);
+        res.end('Not found');
+        return true;
+      }
+      target = path.join(STATIC_DIR, 'index.html');
+      entry = staticCache.get(target);
     }
-    target = path.join(STATIC_DIR, 'index.html');
   }
 
   const ext = path.extname(target).toLowerCase();
@@ -62,12 +74,11 @@ function serveStaticFile(req, res, pathname) {
     ? 'no-cache, no-store, must-revalidate'
     : 'public, max-age=31536000, immutable';
 
-  let entry = staticCache.get(target);
   if (!entry) {
     const raw = fs.readFileSync(target);
     const gz = COMPRESSIBLE_EXTS.has(ext) && raw.length > 512 ? zlib.gzipSync(raw, { level: 6 }) : null;
     entry = { raw, gz };
-    if (staticCache.size < 120) staticCache.set(target, entry);
+    if (staticCache.size < 160) staticCache.set(target, entry);
   }
 
   const acceptEnc = String(req.headers['accept-encoding'] || '');
@@ -88,15 +99,9 @@ function serveStaticFile(req, res, pathname) {
   return true;
 }
 
-function sendJson(res, status, data) {
-  const payload = JSON.stringify(data);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  });
-  res.end(payload);
+function sendJson(req, res, status, data, extraHeaders = {}) {
+  const encoded = buildEncodedJsonPayload(data);
+  sendEncodedJson(req, res, status, encoded, extraHeaders);
 }
 
 async function readBody(req) {
@@ -113,11 +118,7 @@ async function readBody(req) {
 
 async function handleRequest(req, res) {
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-    });
+    res.writeHead(204, CORS_HEADERS);
     res.end();
     return;
   }
@@ -127,10 +128,14 @@ async function handleRequest(req, res) {
 
   if (req.method === 'GET' && pathname === '/api/health') {
     const counts = await getTableCounts();
-    return sendJson(res, 200, { ok: true, db: 'postgresql', counts });
+    return sendJson(req, res, 200, { ok: true, db: 'postgresql', counts });
   }
 
   if (req.method === 'GET' && pathname === '/api/bootstrap') {
+    const cached = bootstrapCache.get();
+    if (cached) {
+      return sendEncodedJson(req, res, 200, cached, { 'Cache-Control': 'public, max-age=15' });
+    }
     const [places, hours, archetypes, windows, routes, departures, mapRoutes, articles, comments, media, busMessages] =
       await Promise.all([
         pool.query(`SELECT * FROM places WHERE is_active = TRUE ORDER BY kind, name`),
@@ -145,7 +150,7 @@ async function handleRequest(req, res) {
         pool.query(`SELECT * FROM place_media ORDER BY sort_order, id`),
         pool.query(`SELECT * FROM bus_messages WHERE is_active = TRUE ORDER BY is_pinned DESC, created_at DESC LIMIT 120`),
       ]);
-    return sendJson(res, 200, {
+    const encoded = bootstrapCache.set({
       places: places.rows,
       openingHours: hours.rows,
       archetypes: archetypes.rows,
@@ -158,6 +163,7 @@ async function handleRequest(req, res) {
       media: media.rows,
       busMessages: busMessages.rows,
     });
+    return sendEncodedJson(req, res, 200, encoded, { 'Cache-Control': 'public, max-age=15' });
   }
 
   if (req.method === 'GET' && pathname === '/api/places') {
@@ -195,12 +201,12 @@ async function handleRequest(req, res) {
        ORDER BY p.is_featured_on_map DESC, p.name ASC`,
       params,
     );
-    return sendJson(res, 200, { items: result.rows, total: result.rows.length });
+    return sendJson(req, res, 200, { items: result.rows, total: result.rows.length });
   }
 
   if (req.method === 'GET' && pathname === '/api/archetypes') {
     const result = await pool.query(`SELECT * FROM archetypes ORDER BY sort_order, name`);
-    return sendJson(res, 200, { items: result.rows });
+    return sendJson(req, res, 200, { items: result.rows });
   }
 
   if (req.method === 'GET' && pathname === '/api/articles') {
@@ -215,7 +221,7 @@ async function handleRequest(req, res) {
       `SELECT * FROM articles WHERE ${where} ORDER BY published_at DESC NULLS LAST, id`,
       params,
     );
-    return sendJson(res, 200, { items: result.rows });
+    return sendJson(req, res, 200, { items: result.rows });
   }
 
   if (req.method === 'GET' && pathname === '/api/seasonal-windows') {
@@ -235,19 +241,21 @@ async function handleRequest(req, res) {
       `SELECT * FROM seasonal_windows WHERE ${conds.join(' AND ')} ORDER BY kind, title`,
       params,
     );
-    return sendJson(res, 200, { items: result.rows });
+    return sendJson(req, res, 200, { items: result.rows });
   }
 
   if (req.method === 'GET' && pathname === '/api/transit') {
-    const routes = await pool.query(`SELECT * FROM transit_routes WHERE is_active = TRUE ORDER BY route_number`);
-    const deps = await pool.query(`SELECT * FROM transit_departures ORDER BY route_id, departure_time_min`);
+    const [routes, deps] = await Promise.all([
+      pool.query(`SELECT * FROM transit_routes WHERE is_active = TRUE ORDER BY route_number`),
+      pool.query(`SELECT * FROM transit_departures ORDER BY route_id, departure_time_min`),
+    ]);
     const byRoute = new Map();
     for (const d of deps.rows) {
       const list = byRoute.get(d.route_id) || [];
       list.push(d);
       byRoute.set(d.route_id, list);
     }
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       items: routes.rows.map((r) => ({ ...r, departures: byRoute.get(r.id) || [] })),
     });
   }
@@ -274,13 +282,13 @@ async function handleRequest(req, res) {
       `SELECT * FROM comments WHERE ${conds.join(' AND ')} ORDER BY created_at DESC LIMIT 200`,
       params,
     );
-    return sendJson(res, 200, { items: result.rows });
+    return sendJson(req, res, 200, { items: result.rows });
   }
 
   if (req.method === 'POST' && pathname === '/api/comments') {
     const body = await readBody(req);
     const text = String(body.body || body.text || '').trim();
-    if (!text) return sendJson(res, 400, { error: 'Comment text is required' });
+    if (!text) return sendJson(req, res, 400, { error: 'Comment text is required' });
     const archetypeId = body.archetypeId ? String(body.archetypeId) : null;
     const placeId = body.placeId ? String(body.placeId) : null;
     const articleId = body.articleId ? String(body.articleId) : null;
@@ -301,7 +309,8 @@ async function handleRequest(req, res) {
        RETURNING *`,
       [id, threadKey, archetypeId, placeId, articleId, placeLabel, authorName, roleBadge, avatar, text],
     );
-    return sendJson(res, 201, { item: inserted.rows[0], moderationStatus: 'pending' });
+    bootstrapCache.invalidate();
+    return sendJson(req, res, 201, { item: inserted.rows[0], moderationStatus: 'pending' });
   }
 
   const likeMatch = req.method === 'POST' && pathname.match(/^\/api\/comments\/([^/]+)\/like$/);
@@ -316,8 +325,9 @@ async function handleRequest(req, res) {
        RETURNING *`,
       [commentId, delta],
     );
-    if (updated.rowCount === 0) return sendJson(res, 404, { error: 'Comment not found' });
-    return sendJson(res, 200, { item: updated.rows[0] });
+    if (updated.rowCount === 0) return sendJson(req, res, 404, { error: 'Comment not found' });
+    bootstrapCache.invalidate();
+    return sendJson(req, res, 200, { item: updated.rows[0] });
   }
 
   if (req.method === 'GET' && pathname === '/api/bus') {
@@ -339,14 +349,14 @@ async function handleRequest(req, res) {
       `SELECT * FROM bus_messages WHERE ${conds.join(' AND ')} ORDER BY is_pinned DESC, created_at DESC LIMIT 120`,
       params,
     );
-    return sendJson(res, 200, { items: result.rows });
+    return sendJson(req, res, 200, { items: result.rows });
   }
 
   if (req.method === 'POST' && pathname === '/api/bus') {
     const body = await readBody(req);
     const title = String(body.title || '').trim();
     const text = String(body.body || '').trim();
-    if (!title || !text) return sendJson(res, 400, { error: 'title and body are required' });
+    if (!title || !text) return sendJson(req, res, 400, { error: 'title and body are required' });
     const kindRaw = String(body.kind || 'MESSAGE').toUpperCase();
     const kind = ['ALERT', 'MESSAGE', 'EVENT'].includes(kindRaw) ? kindRaw : 'MESSAGE';
     const sourceRaw = String(body.source || 'COMMUNITY').toUpperCase();
@@ -371,7 +381,8 @@ async function handleRequest(req, res) {
        RETURNING *`,
       [id, kind, isPinned, title, text, icon, accentColor, source, sourceLabel, placeId, archetypeId, dateLabel, isAutoActive],
     );
-    return sendJson(res, 201, {
+    bootstrapCache.invalidate();
+    return sendJson(req, res, 201, {
       item: inserted.rows[0],
       moderationStatus: isAutoActive ? 'published' : 'pending',
     });
@@ -381,7 +392,7 @@ async function handleRequest(req, res) {
     if (serveStaticFile(req, res, pathname)) return;
   }
 
-  return sendJson(res, 404, { error: 'Not found' });
+  return sendJson(req, res, 404, { error: 'Not found' });
 }
 
 async function initDatabaseWithRetry(maxAttempts = 12) {
@@ -411,7 +422,7 @@ await initDatabaseWithRetry();
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
     console.error('[alekseevskaya-city-api]', err);
-    sendJson(res, 500, { error: err instanceof Error ? err.message : 'Internal error' });
+    sendJson(req, res, 500, { error: err instanceof Error ? err.message : 'Internal error' });
   });
 });
 

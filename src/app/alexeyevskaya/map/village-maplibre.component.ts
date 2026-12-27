@@ -89,7 +89,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
   readonly showLandmarkLabels = input(false);
   readonly sidebarOpen = input(false);
   readonly isPickMode = input(false);
-  readonly buildingMode = input<BuildingDisplayMode>('hero-only');
+  readonly buildingMode = input<BuildingDisplayMode>('auto-lod');
 
   readonly selectPin = output<GlobePinItem>();
   readonly selectEntity = output<VillageSelectedEntity>();
@@ -326,7 +326,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         this.styleLoaded = true;
         const baseKey = `${this.season()}:${this.theme().isDark}`;
         this.lastBuildingsKey = baseKey;
-        this.lastResidentialKey = this.buildingMode() === 'hero-only' ? 'empty' : baseKey;
+        this.lastResidentialKey = baseKey;
         this.ngZone.run(() => this.mapLoading.set(false));
         this.emitActivePinPos();
         this.emitCameraGeo(true);
@@ -522,7 +522,7 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       this.styleLoaded = true;
       const baseKey = `${season}:${this.theme().isDark}`;
       this.lastBuildingsKey = baseKey;
-      this.lastResidentialKey = this.buildingMode() === 'hero-only' ? 'empty' : baseKey;
+      this.lastResidentialKey = baseKey;
       this.lastLayersGeoKey = '';
       this.lastFocusedGeoKey = '';
       this.lastArchLandmarksKey = '';
@@ -581,22 +581,27 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
         map.setPaintProperty('alex-residential-2d', 'fill-color', colorExpr);
         map.setPaintProperty(
           'alex-residential-2d',
+          'fill-outline-color',
+          isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(71, 85, 105, 0.32)',
+        );
+        map.setPaintProperty(
+          'alex-residential-2d',
           'fill-opacity',
           mode === 'hero-only'
-            ? ['interpolate', ['linear'], ['zoom'], 14.2, 0, 15.2, isDark ? 0.2 : 0.17]
-            : ['interpolate', ['linear'], ['zoom'], 13.6, 0.14, 14.6, isDark ? 0.36 : 0.32, 15.4, 0.2, 15.8, 0],
+            ? ['interpolate', ['linear'], ['zoom'], 12.0, 0.45, 13.8, isDark ? 0.62 : 0.68]
+            : ['interpolate', ['linear'], ['zoom'], 12.0, 0.48, 14.0, isDark ? 0.68 : 0.74, 15.2, 0.45, 15.7, 0],
         );
       }
       if (map.getLayer('alex-residential-3d')) {
         map.setLayoutProperty('alex-residential-3d', 'visibility', mode === 'hero-only' ? 'none' : 'visible');
-        map.setLayerZoomRange('alex-residential-3d', mode === 'all-3d' ? 12.2 : 15.3, 24);
+        map.setLayerZoomRange('alex-residential-3d', mode === 'all-3d' ? 12.0 : 15.1, 24);
         map.setPaintProperty('alex-residential-3d', 'fill-extrusion-color', colorExpr);
         map.setPaintProperty(
           'alex-residential-3d',
           'fill-extrusion-height',
           mode === 'all-3d'
             ? ['get', 'height']
-            : ['interpolate', ['linear'], ['zoom'], 15.3, 0, 16.1, ['get', 'height']],
+            : ['interpolate', ['linear'], ['zoom'], 15.1, 0, 15.9, ['get', 'height']],
         );
       }
     }
@@ -640,13 +645,10 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       const heroSrc = map.getSource('alex-hero-buildings-src') as GeoJSONSource | undefined;
       heroSrc?.setData(buildHeroBuildings3dGeoJson(s, isDark) as Parameters<GeoJSONSource['setData']>[0]);
     }
-    const desiredResKey = mode === 'hero-only' ? 'empty' : bKey;
-    if (this.lastResidentialKey !== desiredResKey) {
-      this.lastResidentialKey = desiredResKey;
+    if (this.lastResidentialKey !== bKey) {
+      this.lastResidentialKey = bKey;
       const resSrc = map.getSource('alex-residential-src') as GeoJSONSource | undefined;
-      resSrc?.setData(
-        (mode === 'hero-only' ? EMPTY_GEOJSON : buildResidentialBuildingsGeoJson(s, isDark)) as Parameters<GeoJSONSource['setData']>[0],
-      );
+      resSrc?.setData(buildResidentialBuildingsGeoJson(s, isDark) as Parameters<GeoJSONSource['setData']>[0]);
     }
 
     const arcsGeoKey = `${this.arcs().length}|${this.activePinId() ?? ''}`;
