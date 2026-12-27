@@ -131,8 +131,11 @@ export class GlobeVillageViewComponent {
   readonly showWeatherFx = signal(true);
   readonly showAllArchetypesOnMap = signal(false);
   readonly railOpen = signal(true);
+  readonly mobileDrawerOpen = signal(false);
   readonly focusDetached = signal(false);
   readonly weatherOpen = signal(false);
+  readonly busExpanded = signal(false);
+  readonly timelineExpanded = signal(false);
   readonly buildingMode = signal<BuildingDisplayMode>('auto-lod');
   readonly detailCardVisible = signal(true);
   private detailRevealTimer: ReturnType<typeof setTimeout> | null = null;
@@ -269,6 +272,16 @@ export class GlobeVillageViewComponent {
     const cid = this.activeCollectionId();
     if (cid && cid !== 'minibus' && cid !== 'events-hub' && cid !== 'church-holidays') return cid;
     return null;
+  });
+
+  readonly activeCollectionLabel = computed<string | null>(() => {
+    const cid = this.activeCollectionId();
+    if (!cid) return null;
+    if (cid === 'minibus') return '🚐 Маршрутки';
+    if (cid === 'events-hub') return '🎉 События';
+    if (cid === 'church-holidays') return '⛪ Праздники';
+    const st = this.archetypeStates().find((s) => s.archetype.id === cid);
+    return st ? `${st.archetype.emoji} ${st.archetype.name}` : null;
   });
 
   readonly activeBuildingId = computed(() => {
@@ -437,6 +450,46 @@ export class GlobeVillageViewComponent {
         return 'Дома: Только главные в 3D (максимальная лёгкость). Нажмите для смены режима';
       case 'all-3d':
         return 'Дома: Все 3 228 зданий в 3D сразу. Нажмите для смены режима';
+    }
+  }
+
+  openMobileDrawer(tab: 'collections' | 'places'): void {
+    if (this.mobileDrawerOpen() && this.railTab() === tab) {
+      this.mobileDrawerOpen.set(false);
+      return;
+    }
+    this.railTab.set(tab);
+    this.mobileDrawerOpen.set(true);
+    this.weatherOpen.set(false);
+    this.busExpanded.set(false);
+    this.timelineExpanded.set(false);
+  }
+
+  toggleWeatherOpen(): void {
+    const next = !this.weatherOpen();
+    this.weatherOpen.set(next);
+    if (next) {
+      this.busExpanded.set(false);
+      this.mobileDrawerOpen.set(false);
+      this.timelineExpanded.set(false);
+    }
+  }
+
+  onBusExpandedChange(open: boolean): void {
+    this.busExpanded.set(open);
+    if (open) {
+      this.weatherOpen.set(false);
+      this.mobileDrawerOpen.set(false);
+      this.timelineExpanded.set(false);
+    }
+  }
+
+  onTimelineExpandedChange(open: boolean): void {
+    this.timelineExpanded.set(open);
+    if (open) {
+      this.weatherOpen.set(false);
+      this.busExpanded.set(false);
+      this.mobileDrawerOpen.set(false);
     }
   }
 
@@ -839,6 +892,11 @@ export class GlobeVillageViewComponent {
     this.selectedEntity.set(entity);
     this.focusDetached.set(false);
     this.detailCardVisible.set(true);
+    // Auto-collapse floating HUD panels & mobile list drawer so modals/cards are never obscured (#bunch7)
+    this.timelineExpanded.set(false);
+    this.weatherOpen.set(false);
+    this.busExpanded.set(false);
+    this.mobileDrawerOpen.set(false);
     if (!opts?.skipUrlSync) {
       this.syncUrlHash(entity, false);
     }

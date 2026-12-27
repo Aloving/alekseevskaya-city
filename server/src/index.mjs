@@ -41,6 +41,30 @@ const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.sv
 const staticCache = new Map();
 const bootstrapCache = new EncodedResponseCache(30_000);
 
+function parseEnvBool(name) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return undefined;
+  const v = String(raw).trim().toLowerCase();
+  if (v === '1' || v === 'true' || v === 'yes' || v === 'on') return true;
+  if (v === '0' || v === 'false' || v === 'no' || v === 'off') return false;
+  return undefined;
+}
+
+function getRuntimeFeatureFlags() {
+  const flags = {};
+  const devTools = parseEnvBool('FEATURE_DEV_TOOLS');
+  const seasonOverride = parseEnvBool('FEATURE_SEASON_OVERRIDE');
+  const weatherOverride = parseEnvBool('FEATURE_WEATHER_OVERRIDE');
+  const dayWalkthrough = parseEnvBool('FEATURE_DAY_WALKTHROUGH');
+  const adminControls = parseEnvBool('FEATURE_ADMIN_CONTROLS');
+  if (devTools !== undefined) flags.devTools = devTools;
+  if (seasonOverride !== undefined) flags.seasonOverride = seasonOverride;
+  if (weatherOverride !== undefined) flags.weatherOverride = weatherOverride;
+  if (dayWalkthrough !== undefined) flags.dayWalkthrough = dayWalkthrough;
+  if (adminControls !== undefined) flags.adminControls = adminControls;
+  return flags;
+}
+
 function serveStaticFile(req, res, pathname) {
   if (!HAS_STATIC_DIST) return false;
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
@@ -162,6 +186,7 @@ async function handleRequest(req, res) {
       comments: comments.rows,
       media: media.rows,
       busMessages: busMessages.rows,
+      features: getRuntimeFeatureFlags(),
     });
     return sendEncodedJson(req, res, 200, encoded, { 'Cache-Control': 'public, max-age=15' });
   }

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model, output } from '@angular/core';
+import { FeatureFlagsService } from '../data/feature-flags.service';
 import { VillageBusItem } from '../data/village-bus.service';
 import { WEEKDAY_OPTIONS, VillageClockService } from '../data/village-clock.service';
 import { SeasonId } from '../data/village-seasons';
@@ -28,6 +29,7 @@ export interface TimelineMilestone {
 })
 export class VillageDayTimelineComponent {
   readonly clock = inject(VillageClockService);
+  readonly flags = inject(FeatureFlagsService);
   readonly weekdays = WEEKDAY_OPTIONS;
 
   readonly season = input<SeasonId>('winter');
@@ -40,7 +42,7 @@ export class VillageDayTimelineComponent {
   readonly selectBusItem = output<VillageBusItem>();
   readonly selectMinibus = output<void>();
 
-  readonly expanded = signal(false);
+  readonly expanded = model(false);
 
   /** Active 3-hour weather slot nearest to the selected clock hour. */
   readonly activeWeatherSlot = computed<HourlyWeatherSlot | null>(() => {

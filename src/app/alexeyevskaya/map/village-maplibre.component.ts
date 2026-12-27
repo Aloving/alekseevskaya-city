@@ -557,11 +557,11 @@ export class GlobeVillageMaplibreComponent implements AfterViewInit {
       }
 
       if (map.getLayer('alex-collection-veil')) {
-        map.setPaintProperty('alex-collection-veil', 'fill-color', isDark ? '#0f172a' : '#ffffff');
+        map.setPaintProperty('alex-collection-veil', 'fill-color', isDark ? '#1e2c3f' : '#ffffff');
         map.setPaintProperty(
           'alex-collection-veil',
           'fill-opacity',
-          focusedIds !== null ? (isDark ? 0.44 : 0.48) : 0,
+          focusedIds !== null ? (isDark ? 0.36 : 0.48) : 0,
         );
       }
 

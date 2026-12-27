@@ -1,5 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { ThreadArticle, ThreadArticleSection, ThreadComment } from './archetype-threads.types';
+import { FeatureFlagsService } from './feature-flags.service';
 import { SeasonId } from './village-seasons';
 
 export interface ApiCommentRow {
@@ -60,6 +61,7 @@ export interface ApiBootstrapPayload {
   readonly comments: readonly ApiCommentRow[];
   readonly media: readonly Record<string, unknown>[];
   readonly busMessages?: readonly ApiBusMessageRow[];
+  readonly features?: Partial<Record<'devTools' | 'seasonOverride' | 'weatherOverride' | 'dayWalkthrough' | 'adminControls', boolean>>;
 }
 
 function formatCreatedLabel(iso: string): string {
@@ -153,6 +155,7 @@ export function mapApiArticle(row: ApiArticleRow): ThreadArticle {
 /** Connects the Angular village map to the PostgreSQL API (`/api/*`) with transparent offline fallback. */
 @Injectable({ providedIn: 'root' })
 export class CityApiService {
+  private readonly featureFlags = inject(FeatureFlagsService);
   readonly connected = signal(false);
   readonly loading = signal(false);
   readonly bootstrap = signal<ApiBootstrapPayload | null>(null);
@@ -180,6 +183,9 @@ export class CityApiService {
       this.comments.set(payload.comments ?? []);
       this.articles.set(payload.articles ?? []);
       this.busMessages.set(payload.busMessages ?? []);
+      if (payload.features) {
+        this.featureFlags.applyServerFlags(payload.features);
+      }
       this.connected.set(true);
     } catch {
       this.connected.set(false);

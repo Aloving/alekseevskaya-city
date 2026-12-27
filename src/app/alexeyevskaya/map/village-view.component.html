@@ -1,11 +1,55 @@
-<div class="globe-district-stage city-layout" [class.is-rail-open]="railOpen()">
-  <!-- Floating overlay Desktop sidebar / Portrait mobile horizontal chip rail -->
+<div
+  class="globe-district-stage city-layout"
+  [class.is-rail-open]="railOpen()"
+  [class.is-mobile-drawer-open]="mobileDrawerOpen()"
+  [class.has-card-open]="detailCardVisible() && selectedEntity() !== null"
+>
+  <!-- Mobile Compact Selector Strip (<= 640px): 1-tap vertical drawer for Подборки & Здания -->
+  <div class="globe-panel city-mobile-bar" [class.globe-panel--dark]="theme().isDark">
+    <button
+      type="button"
+      class="city-rail__tab city-mobile-bar__btn"
+      [class.is-active]="mobileDrawerOpen() && railTab() === 'collections'"
+      [class.has-selection]="!mobileDrawerOpen() && activeCollectionLabel() !== null"
+      (click)="openMobileDrawer('collections')"
+    >
+      <span class="truncate">
+        {{ activeCollectionLabel() ?? ('✨ Подборки (' + totalCollectionsCount() + ')') }}
+      </span>
+      <span class="text-[9px] opacity-70">{{ mobileDrawerOpen() && railTab() === 'collections' ? '▴' : '▾' }}</span>
+    </button>
+    <button
+      type="button"
+      class="city-rail__tab city-mobile-bar__btn"
+      [class.is-active]="mobileDrawerOpen() && railTab() === 'places'"
+      (click)="openMobileDrawer('places')"
+    >
+      <span class="truncate">🏛️ Здания ({{ placesCatalog().length }})</span>
+      <span class="text-[9px] opacity-70">{{ mobileDrawerOpen() && railTab() === 'places' ? '▴' : '▾' }}</span>
+    </button>
+    @if (activeLayers().size > 0 || activeCollectionId()) {
+      <button
+        type="button"
+        class="city-mobile-bar__clear"
+        (click)="clearMapOverlays()"
+        title="Сбросить выбранную подборку и слои"
+        aria-label="Сбросить подборку"
+      >
+        ✕
+      </button>
+    }
+  </div>
+
+  @if (mobileDrawerOpen()) {
+    <div class="city-mobile-backdrop" (click)="mobileDrawerOpen.set(false)" aria-hidden="true"></div>
+  }
+
+  <!-- Desktop left sidebar & Mobile vertical list drawer -->
   <aside
     class="globe-panel city-rail"
     [class.globe-panel--dark]="theme().isDark"
     [class.is-closed]="!railOpen()"
-    [attr.aria-hidden]="!railOpen()"
-    [attr.inert]="!railOpen() ? '' : null"
+    [class.is-mobile-open]="mobileDrawerOpen()"
     aria-label="Подборки и здания станицы"
   >
       <div class="city-rail__head">
@@ -35,6 +79,15 @@
           aria-label="Свернуть список"
         >
           ‹
+        </button>
+        <button
+          type="button"
+          class="globe-icon-btn inline-flex sm:hidden shrink-0"
+          (click)="mobileDrawerOpen.set(false)"
+          title="Закрыть список"
+          aria-label="Закрыть список"
+        >
+          ✕
         </button>
       </div>
 
@@ -265,38 +318,6 @@
               <span class="city-toggle-thumb"></span>
             </span>
           </button>
-          <div class="px-1 pt-1 pb-1">
-            <div class="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-60">Отображение домов</div>
-            <div class="grid grid-cols-3 gap-1" role="group" aria-label="Режим отображения зданий">
-              <button
-                type="button"
-                class="city-cat-pill justify-center"
-                [class.is-active]="buildingMode() === 'hero-only'"
-                (click)="buildingMode.set('hero-only')"
-                title="В 3D только главные и именные здания, частный сектор лёгким контуром (минимум нагрузки)"
-              >
-                Главные
-              </button>
-              <button
-                type="button"
-                class="city-cat-pill justify-center"
-                [class.is-active]="buildingMode() === 'auto-lod'"
-                (click)="buildingMode.set('auto-lod')"
-                title="Вдали частные дома плоские 2D, при приближении плавно вырастают в 3D"
-              >
-                2D→3D
-              </button>
-              <button
-                type="button"
-                class="city-cat-pill justify-center"
-                [class.is-active]="buildingMode() === 'all-3d'"
-                (click)="buildingMode.set('all-3d')"
-                title="Все 3 228 зданий в 3D на любом масштабе"
-              >
-                Все 3D
-              </button>
-            </div>
-          </div>
         </div>
       }
   </aside>
@@ -391,13 +412,68 @@
       }
     }
 
-    <!-- Unified Village Signal Bus (alerts, org notices, archetype messages & events) -->
-    <app-village-bus-panel
-      [items]="busItems()"
-      [places]="placesCatalog()"
-      [isDark]="theme().isDark"
-      (selectItem)="onSelectBusItem($event)"
-    />
+    <!-- Top HUD Row: Signal Bus (left) + Weather Pill (right) — flex layout prevents overlap at any screen width -->
+    <div
+      class="city-top-hud"
+      [class.is-bus-open]="busExpanded()"
+      [class.is-weather-open]="weatherOpen()"
+    >
+      <app-village-bus-panel
+        [items]="busItems()"
+        [places]="placesCatalog()"
+        [isDark]="theme().isDark"
+        [expanded]="busExpanded()"
+        (expandedChange)="onBusExpandedChange($event)"
+        (selectItem)="onSelectBusItem($event)"
+      />
+
+      <!-- Clean Collapsible Weather Pill (dev presets moved to header Dev popover) -->
+      <section
+        class="globe-panel city-weather-hud"
+        [class.globe-panel--dark]="theme().isDark"
+        [class.is-expanded]="weatherOpen()"
+        aria-label="Погода в станице Алексеевской"
+      >
+        <div class="flex items-center justify-between gap-1.5">
+          <button
+            type="button"
+            class="flex min-w-0 flex-1 items-center gap-1 text-left"
+            (click)="toggleWeatherOpen()"
+            title="Развернуть или свернуть подробности погоды"
+          >
+            <span class="text-sm leading-none shrink-0" aria-hidden="true">{{ weather().icon }}</span>
+            <span class="text-xs font-extrabold shrink-0">{{ weather().temperatureC > 0 ? '+' : '' }}{{ weather().temperatureC }}°C</span>
+            <span class="hidden sm:inline truncate text-[11px] font-semibold opacity-85">{{ weather().label }}</span>
+            <span class="ml-auto text-[10px] opacity-65 shrink-0">{{ weatherOpen() ? '▴' : '▾' }}</span>
+          </button>
+          <button
+            type="button"
+            class="globe-icon-btn shrink-0"
+            (click)="refreshLiveWeather()"
+            [disabled]="weatherService.loading()"
+            title="Обновить живую погоду Open-Meteo"
+            aria-label="Обновить погоду"
+          >
+            {{ weatherService.loading() ? '⏳' : '🔄' }}
+          </button>
+        </div>
+
+        @if (weatherOpen()) {
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] opacity-80">
+            <span class="sm:hidden font-semibold">{{ weather().label }}</span>
+            <span>💨 {{ weather().windSpeedKmh }} км/ч</span>
+            <span>💧 {{ weather().humidityPct }}%</span>
+            @if (weather().past3DaysPrecipMm > 0) {
+              <span>🌧️ 3д: {{ weather().past3DaysPrecipMm }} мм</span>
+            }
+            <span class="opacity-75">· {{ weather().source === 'live' ? 'Open-Meteo ' + weather().updatedAt : weather().updatedAt }}</span>
+          </div>
+          @if (weatherService.error(); as err) {
+            <p class="mt-1 text-[10px] text-amber-500">{{ err }}</p>
+          }
+        }
+      </section>
+    </div>
 
     <!-- Zoom & 2.5D Tilt Controls (+ / - / 2.5D / Reset) -->
     <div class="city-zoom-controls" [class.is-card-open]="selectedEntity() !== null" aria-label="Управление масштабом">
@@ -434,77 +510,8 @@
           {{ isHybridTilted() ? '2.5D' : '2D' }}
         </button>
       }
-      <button
-        type="button"
-        class="globe-panel city-zoom-btn text-[10px] font-extrabold"
-        [class.globe-panel--dark]="theme().isDark"
-        (click)="cycleBuildingMode()"
-        [title]="buildingModeTitle()"
-      >
-        {{ buildingModeShort() }}
-      </button>
       <button type="button" class="globe-panel city-zoom-btn" [class.globe-panel--dark]="theme().isDark" (click)="resetCamera()" title="Сбросить вид">⌖</button>
     </div>
-
-    <!-- Collapsible Weather Pill & Preset Drawer -->
-    <section
-      class="globe-panel city-weather-hud"
-      [class.globe-panel--dark]="theme().isDark"
-      [class.is-expanded]="weatherOpen()"
-      aria-label="Погода в станице Алексеевской"
-    >
-      <div class="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-          (click)="weatherOpen.set(!weatherOpen())"
-          title="Развернуть или свернуть погоду и тест эффектов"
-        >
-          <span class="text-base leading-none" aria-hidden="true">{{ weather().icon }}</span>
-          <span class="text-xs font-extrabold">{{ weather().temperatureC > 0 ? '+' : '' }}{{ weather().temperatureC }}°C</span>
-          <span class="truncate text-[11px] font-semibold opacity-85">{{ weather().label }}</span>
-          <span class="ml-auto text-[10px] opacity-65">{{ weatherOpen() ? '▴' : '▾' }}</span>
-        </button>
-        <button
-          type="button"
-          class="globe-icon-btn shrink-0"
-          (click)="refreshLiveWeather()"
-          [disabled]="weatherService.loading()"
-          title="Обновить живую погоду Open-Meteo"
-          aria-label="Обновить погоду"
-        >
-          {{ weatherService.loading() ? '⏳' : '🔄' }}
-        </button>
-      </div>
-
-      @if (weatherOpen()) {
-        <div class="mt-1 flex flex-wrap items-center gap-x-2 text-[10px] opacity-75">
-          <span>💨 {{ weather().windSpeedKmh }} км/ч</span>
-          <span>💧 {{ weather().humidityPct }}%</span>
-          @if (weather().past3DaysPrecipMm > 0) {
-            <span>🌧️ 3д: {{ weather().past3DaysPrecipMm }} мм</span>
-          }
-          <span>· {{ weather().source === 'live' ? 'Open-Meteo ' + weather().updatedAt : weather().updatedAt }}</span>
-        </div>
-
-        <div class="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Погодные пресеты">
-          @for (opt of weatherPresets; track opt.id) {
-            <button
-              type="button"
-              class="globe-weather-chip"
-              [class.is-active]="selectedWeatherPreset() === opt.id"
-              (click)="selectWeatherPreset(opt.id)"
-            >
-              <span aria-hidden="true">{{ opt.icon }}</span>
-              <span>{{ opt.label }}</span>
-            </button>
-          }
-        </div>
-        @if (weatherService.error(); as err) {
-          <p class="mt-1 text-[10px] text-amber-500">{{ err }}</p>
-        }
-      }
-    </section>
 
     <!-- Desktop Hover Tooltip (GPU translate3d anchored to marker — zero layout thrash at close zoom) -->
     @if (hoveredTip(); as tip) {
@@ -529,6 +536,8 @@
       [weatherRibbon]="dailyWeatherRibbon()"
       [openShopsCount]="openShopsCount()"
       [totalShopsCount]="shopStatuses().length"
+      [expanded]="timelineExpanded()"
+      (expandedChange)="onTimelineExpandedChange($event)"
       (selectBusItem)="onSelectBusItem($event)"
       (selectMinibus)="triggerMinibusDeparture(true)"
     />

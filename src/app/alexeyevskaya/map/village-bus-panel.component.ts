@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { AdminModeService } from '../data/admin-mode.service';
 import {
   BusFilterTab,
@@ -24,7 +24,7 @@ export class VillageBusPanelComponent {
 
   readonly selectItem = output<VillageBusItem>();
 
-  readonly expanded = signal(false);
+  readonly expanded = model(false);
   readonly activeTab = signal<BusFilterTab>('all');
   readonly composeOpen = signal(false);
 

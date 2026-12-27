@@ -1,62 +1,7 @@
 <div class="globe-stage city-shell" [class.globe-stage--dark]="activeTheme().isDark">
-  <!-- Compact Top App Bar (mobile-first, horizontal scroll on small phones) -->
+  <!-- Clean Top App Bar: Brand + Day/Night theme + Dev tools (dev only) + Admin -->
   <header class="globe-panel city-topbar" [class.globe-panel--dark]="activeTheme().isDark">
     <span class="globe-badge shrink-0">🏡 Алексеевская</span>
-
-    <div class="globe-seg" role="group" aria-label="Масштаб вида">
-      <button
-        type="button"
-        class="globe-pill"
-        [class.is-active]="scale() === 'globe-context'"
-        (click)="enterGlobeContext()"
-        title="Закреплённая область на глобусе"
-      >
-        🌍 <span class="hidden sm:inline">Глобус</span>
-      </button>
-      <button
-        type="button"
-        class="globe-pill"
-        [class.is-active]="scale() === 'village'"
-        (click)="enterVillage()"
-        title="2.5D-карта станицы"
-      >
-        🏡 <span class="hidden sm:inline">Карта</span>
-      </button>
-    </div>
-
-    @if (scale() === 'village') {
-      <div class="globe-seg" role="group" aria-label="Сезон года">
-        @for (s of seasons; track s.id) {
-          <button
-            type="button"
-            class="globe-pill"
-            [class.is-active]="season() === s.id"
-            [title]="s.label + ' — ' + s.subtitle"
-            (click)="season.set(s.id)"
-          >
-            <span aria-hidden="true">{{ s.icon }}</span>
-            <span class="hidden md:inline">{{ s.shortLabel }}</span>
-          </button>
-        }
-        <button
-          type="button"
-          class="globe-pill"
-          (click)="cyclePhase()"
-          title="Фаза сезона (Начало / Середина / Конец) — влияет на календарь огородника и посадок"
-        >
-          🗓️ {{ phaseLabel() }}
-        </button>
-      </div>
-
-      <div class="globe-seg" role="group" aria-label="Движок карты">
-        <button type="button" class="globe-pill" [class.is-active]="engine() === 'maplibre'" (click)="engine.set('maplibre')" title="Гибрид 2.5D × OSM (3D-здания + живые NPC + быстрые векторные тайлы)">
-          🗺️ <span class="hidden sm:inline">Гибрид 2.5D</span>
-        </button>
-        <button type="button" class="globe-pill" [class.is-active]="engine() === 'canvas'" (click)="engine.set('canvas')" title="Полностью акварельный офлайн Canvas 2.5D">
-          🎨 <span class="hidden xl:inline">Акварель</span>
-        </button>
-      </div>
-    }
 
     <div class="globe-seg" role="group" aria-label="Стиль карты">
       @for (t of themes; track t.id) {
@@ -64,52 +9,152 @@
           type="button"
           class="globe-pill"
           [class.is-active]="themeId() === t.id"
-          [title]="t.label"
+          [title]="t.title"
           (click)="themeId.set(t.id)"
         >
           <span aria-hidden="true">{{ t.icon }}</span>
+          <span class="hidden sm:inline">{{ t.label }}</span>
         </button>
       }
     </div>
 
-    <div class="globe-seg ml-auto" role="group" aria-label="Режим доступа">
-      @if (admin.isAdmin()) {
-        <span class="city-admin-pill" title="Админ-режим активен: доступно редактирование шины, комментариев и карточек">
-          🛡️ Админ
-          @if (admin.overrideCount() > 0) {
-            <span class="opacity-75">({{ admin.overrideCount() }})</span>
+    @if (flags.devToolsEnabled()) {
+      <div class="globe-seg" role="group" aria-label="Инструменты разработки">
+        <button
+          type="button"
+          class="globe-pill city-dev-trigger"
+          [class.is-active]="devPanelOpen() || hasActiveDevOverride()"
+          (click)="devPanelOpen.set(!devPanelOpen())"
+          title="Dev-инструменты: смена сезона, тестовые пресеты погоды и feature flags (скрыто в публичной версии)"
+        >
+          <span aria-hidden="true">🧪</span>
+          <span class="hidden sm:inline">Dev</span>
+          @if (hasActiveDevOverride()) {
+            <span class="city-dev-dot" aria-hidden="true"></span>
           }
-        </span>
-        @if (admin.overrideCount() > 0) {
+          <span class="text-[9px] opacity-65">{{ devPanelOpen() ? '▴' : '▾' }}</span>
+        </button>
+      </div>
+    }
+
+    @if (flags.adminControlsEnabled() || admin.isAdmin()) {
+      <div class="globe-seg ml-auto" role="group" aria-label="Режим доступа">
+        @if (admin.isAdmin()) {
+          <span class="city-admin-pill" title="Админ-режим активен: доступно редактирование шины, комментариев и карточек">
+            🛡️ Админ
+            @if (admin.overrideCount() > 0) {
+              <span class="opacity-75">({{ admin.overrideCount() }})</span>
+            }
+          </span>
+          @if (admin.overrideCount() > 0) {
+            <button
+              type="button"
+              class="globe-pill"
+              (click)="copyAdminExport()"
+              title="Скопировать JSON всех правок контента в буфер"
+            >
+              {{ exportCopied() ? '✅ Скопировано' : '📋 Экспорт' }}
+            </button>
+          }
           <button
             type="button"
             class="globe-pill"
-            (click)="copyAdminExport()"
-            title="Скопировать JSON всех правок контента в буфер"
+            (click)="admin.logout()"
+            title="Вернуться в публичный режим (только просмотр)"
           >
-            {{ exportCopied() ? '✅ Скопировано' : '📋 Экспорт' }}
+            Выйти
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="globe-pill opacity-75 hover:opacity-100"
+            (click)="admin.openLoginModal()"
+            title="Вход в режим администратора для редактирования шины, описаний, расписаний и галерей"
+          >
+            🛡️ <span class="hidden sm:inline">Админ</span>
           </button>
         }
-        <button
-          type="button"
-          class="globe-pill"
-          (click)="admin.logout()"
-          title="Вернуться в публичный режим (только просмотр)"
-        >
-          Выйти
-        </button>
-      } @else {
-        <button
-          type="button"
-          class="globe-pill opacity-75 hover:opacity-100"
-          (click)="admin.openLoginModal()"
-          title="Вход в режим администратора для редактирования шины, описаний, расписаний и галерей"
-        >
-          🛡️ <span class="hidden lg:inline">Админ</span>
-        </button>
-      }
-    </div>
+      </div>
+    }
   </header>
+
+  <!-- Dev-Only Collapsible Simulation & Feature Flags Popover (never rendered in public/production builds) -->
+  @if (flags.devToolsEnabled() && devPanelOpen()) {
+    <section
+      class="globe-panel city-dev-popover"
+      [class.globe-panel--dark]="activeTheme().isDark"
+      aria-label="Dev-панель симуляции и feature flags"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold">🧪 Dev · Симуляция и флаги</span>
+        <div class="flex items-center gap-1">
+          @if (hasActiveDevOverride()) {
+            <button type="button" class="city-rail__reset-btn" (click)="resetDevSimulation()">Сброс</button>
+          }
+          <button type="button" class="globe-icon-btn" (click)="devPanelOpen.set(false)" aria-label="Закрыть">✕</button>
+        </div>
+      </div>
+
+      @if (flags.seasonOverrideEnabled()) {
+        <div class="city-dev-section">
+          <div class="city-section-heading">Время года и фаза</div>
+          <div class="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Сезон года">
+            @for (s of seasons; track s.id) {
+              <button
+                type="button"
+                class="globe-weather-chip"
+                [class.is-active]="season() === s.id"
+                [title]="s.label + ' — ' + s.subtitle"
+                (click)="season.set(s.id)"
+              >
+                <span aria-hidden="true">{{ s.icon }}</span>
+                <span>{{ s.shortLabel }}</span>
+              </button>
+            }
+            <button
+              type="button"
+              class="globe-weather-chip"
+              (click)="cyclePhase()"
+              title="Фаза сезона (Начало / Середина / Конец)"
+            >
+              🗓️ {{ phaseLabel() }}
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (flags.weatherOverrideEnabled()) {
+        <div class="city-dev-section">
+          <div class="city-section-heading">Погодные пресеты</div>
+          <div class="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Погодные пресеты">
+            @for (opt of weatherPresets; track opt.id) {
+              <button
+                type="button"
+                class="globe-weather-chip"
+                [class.is-active]="selectedWeatherPreset() === opt.id"
+                (click)="selectWeatherPreset(opt.id)"
+              >
+                <span aria-hidden="true">{{ opt.icon }}</span>
+                <span>{{ opt.label }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="city-dev-section">
+        <div class="city-section-heading">Feature Flags</div>
+        <label class="city-dev-flag-row mt-1">
+          <input
+            type="checkbox"
+            [checked]="flags.dayWalkthroughEnabled()"
+            (change)="flags.setFlag('dayWalkthrough', $any($event.target).checked)"
+          />
+          <span>▶ «Ход дня» в таймлайне</span>
+        </label>
+      </div>
+    </section>
+  }
 
   @if (admin.loginModalOpen()) {
     <div class="city-admin-backdrop" (click)="admin.closeLoginModal()">
@@ -144,45 +189,24 @@
     </div>
   }
 
-  <!-- Main Stage -->
+  <!-- Main Stage: 2.5D Village Map -->
   <main class="city-stage">
-    <!-- Locked-region 3D Globe backdrop (mounted only when globe view is active to save full-screen GPU buffer) -->
-    @if (scale() === 'globe-context') {
-      <lemon-globus-view
-        [pins]="globeContextPins"
-        badgeText="🏡 Ст. Алексеевская · Глобус"
-        sidebarTitle="Местность"
-        [showToolbar]="false"
-        [showUnplacedTab]="false"
-        [showInspectAction]="false"
-        [initialSidebarOpen]="false"
-        [initialTheme]="themeId()"
-        [cameraConstraints]="lockedGlobeConstraints"
-        [paused]="false"
-        (zoomChange)="onGlobeZoomChange($event)"
-        (selectPinChange)="onSelectGlobePin()"
-      />
-    }
-
-    <!-- Detailed Seasonal 2.5D Village Map -->
-    @if (scale() === 'village') {
-      <app-globe-village-view
-        [district]="district"
-        [theme]="activeTheme()"
-        [engine]="engine()"
-        [season]="season()"
-        [seasonPhase]="seasonPhase()"
-        [pins]="pins"
-        [arcs]="[]"
-        [activePinId]="activePinId()"
-        [isPickMode]="false"
-        [canPost]="false"
-        [showZones]="showZones()"
-        [showArchetypes]="showArchetypes()"
-        [showLandmarkLabels]="showLandmarkLabels()"
-        (selectPin)="activePinId.set($event.id)"
-        (switchEngine)="engine.set($event)"
-      />
-    }
+    <app-globe-village-view
+      [district]="district"
+      [theme]="activeTheme()"
+      [engine]="engine()"
+      [season]="season()"
+      [seasonPhase]="seasonPhase()"
+      [pins]="pins"
+      [arcs]="[]"
+      [activePinId]="activePinId()"
+      [isPickMode]="false"
+      [canPost]="false"
+      [showZones]="showZones()"
+      [showArchetypes]="showArchetypes()"
+      [showLandmarkLabels]="showLandmarkLabels()"
+      (selectPin)="activePinId.set($event.id)"
+      (switchEngine)="engine.set($event)"
+    />
   </main>
 </div>

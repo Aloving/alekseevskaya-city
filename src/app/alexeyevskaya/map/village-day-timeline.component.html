@@ -64,15 +64,17 @@
           }
         </div>
         <div class="flex items-center gap-1">
-          <button
-            type="button"
-            class="city-cat-pill"
-            [class.is-active]="clock.isPlaying()"
-            (click)="clock.togglePlay()"
-            title="Плавно проиграть сутки на карте"
-          >
-            {{ clock.isPlaying() ? '⏸ Пауза' : '▶ Ход дня' }}
-          </button>
+          @if (flags.dayWalkthroughEnabled()) {
+            <button
+              type="button"
+              class="city-cat-pill"
+              [class.is-active]="clock.isPlaying()"
+              (click)="clock.togglePlay()"
+              title="Плавно проиграть сутки на карте"
+            >
+              {{ clock.isPlaying() ? '⏸ Пауза' : '▶ Ход дня' }}
+            </button>
+          }
           <button
             type="button"
             class="city-cat-pill"

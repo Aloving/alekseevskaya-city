@@ -45,7 +45,7 @@ function pickStyleKey(themeId: GlobusThemeId): 'liberty' | 'positron' {
 function buildOsmRasterFallbackStyle(themeId: GlobusThemeId, season: SeasonId): StyleSpecification {
   const dark = themeId === 'night' || themeId === 'realistic';
   const bg = dark
-    ? '#0f1b2d'
+    ? '#253244'
     : season === 'winter'
       ? '#e8f1fa'
       : season === 'autumn'
@@ -143,13 +143,13 @@ function tuneSeasonalCartoStyle(style: StyleSpecification, themeId: GlobusThemeI
   const layers = style.layers;
 
   const waterColor = isDark
-    ? season === 'winter' ? '#2c5475' : '#144468'
+    ? season === 'winter' ? '#406a8a' : '#2e5575'
     : season === 'winter' ? '#b8dcf2' : season === 'autumn' ? '#70b4d1' : '#6cccf0';
   const parkColor = isDark
-    ? season === 'winter' ? '#253c4a' : season === 'autumn' ? '#4a3520' : '#1d4938'
+    ? season === 'winter' ? '#314758' : season === 'autumn' ? '#493c2f' : '#2a4a43'
     : season === 'winter' ? '#e1eef7' : season === 'autumn' ? '#e5be78' : season === 'spring' ? '#bae8b0' : '#a7e29e';
   const landColor = isDark
-    ? season === 'winter' ? '#1c2b3d' : season === 'autumn' ? '#241e19' : '#15222c'
+    ? season === 'winter' ? '#2a394b' : season === 'autumn' ? '#312c2b' : '#243242'
     : season === 'winter' ? '#f2f7fc' : season === 'autumn' ? '#f5ebd6' : season === 'spring' ? '#eff7e8' : '#f4f2e6';
 
   for (const layer of layers) {
@@ -164,7 +164,23 @@ function tuneSeasonalCartoStyle(style: StyleSpecification, themeId: GlobusThemeI
         paint['fill-color'] = waterColor;
       } else if (id.includes('park') || id.includes('wood') || id.includes('forest') || id.includes('landcover') || id.includes('grass')) {
         paint['fill-color'] = parkColor;
+      } else if (isDark && (id.includes('residential') || id.includes('landuse') || id.includes('urban'))) {
+        paint['fill-color'] = '#2a394c';
       }
+    } else if (isDark && layer.type === 'line') {
+      if (id.includes('water')) {
+        paint['line-color'] = waterColor;
+      } else if (id.includes('casing')) {
+        paint['line-color'] = '#1f2b3a';
+      } else if (id.includes('trunk') || id.includes('primary') || id.includes('secondary') || id.includes('major')) {
+        paint['line-color'] = '#556a86';
+      } else if (id.includes('road') || id.includes('highway') || id.includes('street') || id.includes('minor') || id.includes('service') || id.includes('path')) {
+        paint['line-color'] = '#41536b';
+      }
+    } else if (isDark && layer.type === 'symbol') {
+      paint['text-color'] = '#dce7f3';
+      paint['text-halo-color'] = 'rgba(28, 39, 54, 0.88)';
+      paint['text-halo-width'] = 1.4;
     }
   }
 }
@@ -180,13 +196,13 @@ const ROLE_COLORS_DAY: Record<BuildingRole, string> = {
 };
 
 const ROLE_COLORS_DARK: Record<BuildingRole, string> = {
-  residential: '#8a5948',
-  culture: '#994444',
-  civic: '#48688c',
-  school: '#ad7f2b',
-  medical: '#2f7e77',
-  shop: '#aa5432',
-  industrial: '#556677',
+  residential: '#987265',
+  culture: '#a86568',
+  civic: '#6482a6',
+  school: '#ba9754',
+  medical: '#4d968f',
+  shop: '#b67457',
+  industrial: '#6e7f91',
 };
 
 export type BuildingDisplayMode = 'auto-lod' | 'hero-only' | 'all-3d';
@@ -205,7 +221,7 @@ const RESIDENTIAL_BUILDINGS: readonly VillageRealBuilding[] = ALEX_REAL_BUILDING
 
 const COTTAGE_CALM_DAY = ['#d8c1a6', '#cfb597', '#dfcab0', '#c7ab8c'] as const;
 const COTTAGE_CALM_WINTER_DAY = ['#b8d1ea', '#aec9e5', '#c4daf0', '#a4c2e0'] as const;
-const COTTAGE_CALM_DARK = ['#4b5c70', '#536478', '#445366', '#596a7e'] as const;
+const COTTAGE_CALM_DARK = ['#5c6f85', '#65788f', '#54667b', '#6c8096'] as const;
 
 function closeRing(ring: readonly (readonly [number, number])[]): number[][] {
   const pts = ring.map(([lon, lat]) => [lon, lat]);
@@ -651,7 +667,7 @@ export function appendHybridCityLayersToStyle(style: StyleSpecification, opts: H
       type: 'fill',
       source: 'alex-veil-src',
       paint: {
-        'fill-color': opts.isDark ? '#0f172a' : '#ffffff',
+        'fill-color': opts.isDark ? '#1e2c3f' : '#ffffff',
         'fill-opacity': 0,
       },
     },

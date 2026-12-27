@@ -39,10 +39,10 @@
 }
 
 .globe-panel--dark {
-  background: rgba(15, 23, 48, 0.95);
-  border-color: rgba(125, 211, 252, 0.24);
-  color: #f1f5f9;
-  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.38);
+  background: rgba(30, 41, 59, 0.94);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #e8eef5;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
 }
 
 .globe-lab-bar {
@@ -1053,26 +1053,31 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   padding-right: 2px;
 }
 
 .city-chip {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 12px;
-  border: 1px solid rgba(100, 116, 139, 0.2);
-  background: rgba(255, 255, 255, 0.56);
+  padding: 4.5px 7px;
+  border-radius: 10px;
+  border: 1px solid rgba(100, 116, 139, 0.18);
+  background: rgba(255, 255, 255, 0.58);
   color: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
+  line-height: 1.2;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
   contain: layout style;
   transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.city-chip--collection {
+  padding: 4px 7px;
 }
 
 .globe-panel--dark .city-chip {
@@ -1152,9 +1157,10 @@
 }
 
 .city-chip__sub {
-  font-size: 9.5px;
-  font-weight: 600;
-  opacity: 0.75;
+  font-size: 9px;
+  line-height: 1.18;
+  font-weight: 500;
+  opacity: 0.7;
 }
 
 .city-chip__badge {
@@ -1241,19 +1247,49 @@
   -webkit-touch-callout: none;
 }
 
-.city-weather-hud {
+/* Top HUD Flex Row: Signal Bus (left) + Weather Pill (right) — never overlaps at any viewport width (#bunch7) */
+.city-top-hud {
   position: absolute;
   top: 10px;
-  right: 10px;
-  z-index: 22;
-  width: min(310px, calc(100% - 20px));
-  padding: 7px 10px;
-  border-radius: 16px;
+  left: 12px;
+  right: 12px;
+  z-index: 26;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.city-weather-hud:not(.is-expanded) {
+.city-layout.is-rail-open .city-top-hud {
+  left: calc(var(--city-rail-w) + 12px);
+}
+
+.city-top-hud.is-bus-open,
+.city-top-hud.is-weather-open {
+  z-index: 32;
+}
+
+.city-top-hud > app-village-bus-panel {
+  flex: 0 1 430px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.city-weather-hud {
+  position: relative;
+  flex: 0 0 auto;
+  pointer-events: auto;
   width: auto;
-  max-width: min(260px, calc(100% - 20px));
+  max-width: min(290px, 100%);
+  padding: 5px 9px;
+  border-radius: 14px;
+}
+
+.city-weather-hud.is-expanded {
+  width: min(290px, 100%);
+  padding: 7px 10px;
 }
 
 .city-zoom-controls {
@@ -1293,7 +1329,7 @@
   top: 62px;
   bottom: auto;
   transform: none;
-  z-index: 24;
+  z-index: 28;
   display: flex;
   flex-direction: column;
   width: min(368px, calc(100% - 28px));
@@ -1778,33 +1814,20 @@
   font-weight: 600;
 }
 
-/* Unified Village Signal Bus HUD */
+/* Unified Village Signal Bus HUD (lives inside .city-top-hud flex row) */
 .city-bus-hud {
-  position: absolute;
-  top: 10px;
-  left: 12px;
-  z-index: 23;
-  max-width: min(440px, calc(100% - 280px));
-  border-radius: 16px;
+  position: relative;
+  width: auto;
+  max-width: 100%;
+  border-radius: 14px;
   padding: 5px 8px;
-  transform: translateX(0);
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.city-layout.is-rail-open .city-bus-hud {
-  transform: translateX(var(--city-rail-w));
-  max-width: min(440px, calc(100% - var(--city-rail-w) - 290px));
+  pointer-events: auto;
 }
 
 .city-bus-hud.is-expanded {
-  width: min(430px, calc(100% - 24px));
-  max-width: min(430px, calc(100% - 24px));
+  width: min(430px, 100%);
+  max-width: 100%;
   padding: 8px 10px;
-}
-
-.city-layout.is-rail-open .city-bus-hud.is-expanded {
-  width: min(430px, calc(100% - var(--city-rail-w) - 24px));
-  max-width: min(430px, calc(100% - var(--city-rail-w) - 24px));
 }
 
 .city-bus-hud__bar {
@@ -1924,24 +1947,93 @@
   display: inline-block;
 }
 
-/* Portrait Phones (<= 640px): horizontal chip strip above the map, tested in alekseevskaya-fishing */
+/* Mobile Compact Top Bar & Backdrop (hidden on desktop, active <= 640px) */
+.city-mobile-bar {
+  display: none;
+}
+
+.city-mobile-backdrop {
+  display: none;
+}
+
+/* Portrait Phones (<= 640px): compact top selector bar + proper vertical list drawer (#bunch7) */
 @media (max-width: 640px) {
   .city-layout {
     flex-direction: column;
   }
 
-  .city-rail {
+  .city-mobile-bar {
     position: relative;
-    top: auto;
-    bottom: auto;
-    left: auto;
-    width: auto;
-    flex: 0 0 auto;
-    flex-direction: column;
+    z-index: 35;
+    display: flex;
+    align-items: center;
     gap: 5px;
     padding: 5px 8px;
+    border-radius: 0;
+    border-left: none;
     border-right: none;
-    border-bottom: 1px solid rgba(100, 116, 139, 0.2);
+    border-top: none;
+    flex-shrink: 0;
+  }
+
+  .city-mobile-bar__btn {
+    flex: 1 1 0;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 8px;
+  }
+
+  .city-mobile-bar__btn.has-selection {
+    border-color: rgba(14, 165, 233, 0.55);
+    background: rgba(56, 189, 248, 0.16);
+  }
+
+  .city-mobile-bar__clear {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.1);
+    color: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .city-mobile-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 34;
+    background: rgba(15, 23, 42, 0.32);
+  }
+
+  .city-rail-reopen {
+    display: none;
+  }
+
+  .city-rail {
+    position: absolute;
+    top: 44px;
+    left: 8px;
+    right: 8px;
+    bottom: auto;
+    width: auto;
+    max-height: calc(100% - 54px);
+    z-index: 36;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 16px;
+    border: 1px solid rgba(26, 86, 135, 0.18);
     transform: none;
     opacity: 1;
     visibility: visible;
@@ -1951,79 +2043,78 @@
 
   .city-rail.is-closed {
     display: none;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  .city-rail.is-mobile-open,
+  .city-rail.is-closed.is-mobile-open {
+    display: flex;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
   }
 
   .city-layout.is-rail-open .city-zoom-controls {
     transform: none;
   }
 
-  .city-rail__filters {
-    flex-direction: row;
-    align-items: center;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .city-rail__filter-section {
-    flex-direction: row;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 5px;
-    width: auto;
-    flex: 0 0 auto;
-  }
-
-  .city-rail__filter-title {
-    display: none;
-  }
-
-  .city-rail__filter-list {
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .city-rail__filter-list .city-cat-pill {
-    width: auto;
-  }
-
   .city-rail__filters .globe-search {
-    width: 150px;
-    flex: none;
-  }
-
-  .city-cat-strip {
-    flex-wrap: nowrap;
-  }
-
-  .city-rail__section-label {
-    display: none;
+    width: 100%;
   }
 
   .city-rail__items {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    gap: 5px;
-    padding-right: 0;
-  }
-
-  .city-rail__items::-webkit-scrollbar {
-    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    gap: 3px;
+    padding-right: 2px;
+    -webkit-overflow-scrolling: touch;
   }
 
   .city-chip {
-    width: auto;
-    flex: 0 0 auto;
-    border-radius: 999px;
-    padding: 5px 10px;
-    white-space: nowrap;
+    width: 100%;
+    border-radius: 10px;
+    padding: 5.5px 8px;
   }
 
-  .city-chip__sub,
-  .city-chip__curator {
+  .city-top-hud,
+  .city-layout.is-rail-open .city-top-hud {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+    transition: none;
+  }
+
+  .city-top-hud > app-village-bus-panel {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .city-top-hud.is-bus-open {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .city-top-hud.is-bus-open .city-weather-hud {
     display: none;
+  }
+
+  .city-top-hud.is-weather-open {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .city-top-hud.is-weather-open > app-village-bus-panel {
+    display: none;
+  }
+
+  .city-top-hud.is-weather-open .city-weather-hud {
+    width: 100%;
+    max-width: none;
   }
 }
 
@@ -2060,7 +2151,8 @@
     width: auto;
     max-width: none;
     min-height: 0;
-    max-height: 46%;
+    max-height: 52%;
+    z-index: 28;
     padding: 0;
     border-radius: 16px;
   }
@@ -2069,24 +2161,20 @@
     padding: 10px 12px;
   }
 
-  .city-bus-hud,
-  .city-layout.is-rail-open .city-bus-hud {
+  .city-zoom-controls {
+    bottom: 52px;
     left: 8px;
-    top: 8px;
-    transform: none;
-    max-width: calc(100% - 140px);
   }
 
   .city-zoom-controls.is-card-open {
     bottom: auto;
-    top: 52px;
+    top: 54px;
     left: 8px;
   }
 
-  .city-weather-hud {
-    top: 8px;
-    right: 8px;
-    left: auto;
+  .city-layout.has-card-open .city-timeline-dock {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
@@ -3036,6 +3124,46 @@
 .city-timeline-news-chip.is-alert {
   border-color: rgba(239, 68, 68, 0.45);
   background: rgba(239, 68, 68, 0.09);
+}
+
+/* --- Dev-Only Simulation & Feature Flags Popover (#bunch7) --- */
+.city-dev-trigger {
+  position: relative;
+}
+
+.city-dev-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f59e0b;
+  flex: none;
+}
+
+.city-dev-popover {
+  position: fixed;
+  top: 44px;
+  left: 12px;
+  z-index: 48;
+  width: min(332px, calc(100vw - 24px));
+  padding: 10px 11px;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.city-dev-section {
+  padding-top: 6px;
+  border-top: 1px solid rgba(100, 116, 139, 0.16);
+}
+
+.city-dev-flag-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* --- Public vs Admin Mode UI --- */
